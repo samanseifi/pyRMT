@@ -124,6 +124,8 @@ def cached(method, N, fac, t_end=24.0):
     if os.path.isfile(fn):
         return np.load(fn)
     t0 = time.perf_counter()
+    import pyRMT.functions as _F
+    _F.EXTRAP_ORDER = 1 if method == "blended_plane" else 2      # blended_plane: the former plane-fit extension
     tr = run_sharp(N, fac, t_end) if method == "sharp" else run_blended(N, fac, t_end, band)
     print(f"  {method} N={N} fac={fac}: {len(tr)} steps, {time.perf_counter() - t0:.0f}s wall", flush=True)
     np.save(fn, tr); return tr
