@@ -76,7 +76,7 @@ def gform_update(p11, p12, p22, X1o, X2o, X1, X2, uc, vc, Xg, Yg, dt, h, phi, ta
     return p11, p12, p22, (b11, b12, b22), braw
 
 
-def run_sharp(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=False):
+def run_sharp(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=False, eta_s=None):
     R, x0, y0, mu_f, U0, G, rho = (P[k] for k in ("R", "x0", "y0", "mu_f", "U0", "G", "rho"))
     h = 1.0 / N; xc = (np.arange(N) + 0.5) * h; Xc, Yc = np.meshgrid(xc, xc)
     Xg, Yg = np.meshgrid(np.arange(N) * h, np.arange(N) * h)
@@ -89,6 +89,7 @@ def run_sharp(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=False
     X1, X2 = extrapolate_reference_map(Xc * sm, Yc * sm, phi, h, h, NL)
     p11 = np.zeros((N, N)); p12 = np.zeros((N, N)); p22 = np.zeros((N, N))
     nu = mu_f / rho; eig = poisson_eigs_neumann(N, N, h, h)
+    eta_s = mu_f if eta_s is None else eta_s
     dt0 = min(0.25 * h / (U0 * k), 0.25 * h / np.sqrt(G / rho)) * dt_scale
     nstep = int(np.ceil(t_end / dt0 - 1e-9)); dt = t_end / nstep
     Gp = (np.zeros((N, N)), np.zeros((N, N))); wc = 4.0 * h
@@ -115,17 +116,39 @@ def run_sharp(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=False
             b11, b12, b22 = sym_exp(p11, p12, p22); tr = 0.5 * (b11 + b22)
             near = phi < (NL - 1) * h
             S1 = np.where(near, G * (b11 - tr), 0.0); S2 = np.where(near, G * b12, 0.0); S3 = np.where(near, G * (b22 - tr), 0.0)
-        Jm = traction_jumps(phi, S1, S2, S3, rho * nu)
         fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
         dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
         dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
-        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=rho * nu, h=h)
+        mu0, Se = mu_f, (S1, S2, S3)
+        if eta_s is not None and eta_s != mu_f:
+            # viscosity contrast: implicit mu0 = max(mu_f, eta_s) (constant coefficient), remainders
+            # (eta_s - mu0) on the solid side and (mu_f - mu0) on the fluid side explicit. Their
+            # interface traction enters the jumps through sigma_eff = sigma_s + 2(eta_s-mu0) D^- -
+            # 2(mu_f-mu0) D^+, with D^-+ one-sided (extended from cells whose stencil stays on that side).
+            mu0 = max(mu_f, eta_s); ins = phi <= 0
+            L11, L12, L21, L22 = cell_velocity_gradient(u, v, h, h)
+            D = [L11, 0.5 * (L12 + L21), L22]
+            Ds = _extend(D, _nb(ins, True), h); Df = _extend(D, _nb(~ins, True), h)
+            near = np.abs(phi) < (NL - 1) * h
+            E = [np.where(near, 2 * (eta_s - mu0) * a - 2 * (mu_f - mu0) * b, 0.0) for a, b in zip(Ds, Df)]
+            Se = (S1 + E[0], S2 + E[1], S3 + E[2])
+            dsx = dsx + np.gradient(E[0], h, axis=1) + np.gradient(E[1], h, axis=0)
+            dsy = dsy + np.gradient(E[1], h, axis=1) + np.gradient(E[2], h, axis=0)
+        Jm = traction_jumps(phi, *Se, mu0)
+        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=mu0, h=h)
+        if mu0 != mu_f or (eta_s is not None and eta_s != mu_f):
+            from pyRMT.iim import laplacian_freeslip, laplacian_jump_correction, _to_u, _to_v
+            pu, pv = _to_u(phi), _to_v(phi)
+            lu = laplacian_freeslip(u[:, :-1], h, h, 1) + laplacian_jump_correction(pu, _to_u(Jm["ux"]), _to_u(Jm["uy"]), h, h, _to_u(J2["uxx"]), _to_u(J2["uyy"]))
+            lv = laplacian_freeslip(v[:-1, :], h, h, 0) + laplacian_jump_correction(pv, _to_v(Jm["vx"]), _to_v(Jm["vy"]), h, h, _to_v(J2["vxx"]), _to_v(J2["vyy"]))
+            fb = (fb[0] + np.where(pu <= 0, eta_s - mu0, mu_f - mu0) * lu, fb[1] + np.where(pv <= 0, eta_s - mu0, mu_f - mu0) * lv)
+        nu0 = mu0 / rho
         ua, va = momentum_predictor_freeslip(u, v, 0.0, h, h, dt)             # explicit advection only
         if n == 0:          # initialise the stored pressure gradient
             for _ in range(3):
-                _, _, _, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu, rho, None, eig, phi, Jm,
+                _, _, _, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu0, rho, None, eig, phi, Jm,
                                              f_u=fb[0], f_v=fb[1], J2=J2, G_old=Gp, bc="freeslip")
-        un, vn, p, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu, rho, None, eig, phi, Jm,
+        un, vn, p, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu0, rho, None, eig, phi, Jm,
                                        f_u=fb[0], f_v=fb[1], J2=J2, G_old=Gp, bc="freeslip")
         u[:, :-1] = un; v[:-1, :] = vn
         if not np.all(np.isfinite(un)):
@@ -184,14 +207,15 @@ def run_smeared(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=Fal
     return out
 
 
-def cached(method, N, t_end=0.6, model="logconf", dt_power=1, tau=np.inf):
+def cached(method, N, t_end=0.6, model="logconf", dt_power=1, tau=np.inf, eta_s=None):
     os.makedirs(OUT, exist_ok=True)
-    tg = "" if np.isinf(tau) else f"_tau{tau:g}"
+    tg = ("" if np.isinf(tau) else f"_tau{tau:g}") + ("" if eta_s is None else f"_eta{eta_s:g}")
     fn = os.path.join(OUT, f"{method}_{model}{tg}_dt{dt_power}_t{t_end:g}_N{N}.npz")
     if os.path.isfile(fn):
         return dict(np.load(fn))
     sc = 1.0 if dt_power == 1 else 32.0 / N
-    r = (run_sharp if method == "sharp" else run_smeared)(N, t_end, model=model, tau=tau, dt_scale=sc, history=True)
+    kw = {} if eta_s is None else dict(eta_s=eta_s)
+    r = (run_sharp if method == "sharp" else run_smeared)(N, t_end, model=model, tau=tau, dt_scale=sc, history=True, **kw)
     np.savez(fn, **r); return r
 
 

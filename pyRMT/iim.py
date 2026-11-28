@@ -231,6 +231,25 @@ def _helm_freeslip(rhs, coef, dx, dy, ax):
     return out
 
 
+def laplacian_freeslip(x, dx, dy, ax):
+    """The discrete Laplacian of the free-slip face field x (layout of _helm_freeslip), applied
+    through the same transforms as the solve, so that it is the exact operator of that solve."""
+    from scipy.fft import dst, idst, dct, idct
+    ot = 1 - ax; N = x.shape[ax]; No = x.shape[ot]; ha, ho = (dx, dy) if ax == 1 else (dy, dx)
+    r = x[:, 1:] if ax == 1 else x[1:, :]
+    la = -(2.0 - 2.0 * np.cos(np.pi * np.arange(1, N) / N)) / ha ** 2
+    lo = -(2.0 - 2.0 * np.cos(np.pi * np.arange(No) / No)) / ho ** 2
+    lam = (la[None, :] + lo[:, None]) if ax == 1 else (la[:, None] + lo[None, :])
+    y = idst(idct(dct(dst(r, type=1, axis=ax, norm="ortho"), type=2, axis=ot, norm="ortho") * lam,
+                  type=2, axis=ot, norm="ortho"), type=1, axis=ax, norm="ortho")
+    out = np.zeros_like(x)
+    if ax == 1:
+        out[:, 1:] = y
+    else:
+        out[1:, :] = y
+    return out
+
+
 def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None, f_v=None,
                    conserve=True, J2=None, G_old=None, bc="periodic", U_lid=0.0):
     """One semi-implicit step with sharp interface jumps (periodic MAC grid, constant nu, rho).

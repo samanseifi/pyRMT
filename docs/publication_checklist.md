@@ -35,6 +35,32 @@ evidence (script, numbers, commit) that closes it.
 | R5 | Figure 4: one more grid (N = 512) | running (queued after the G-form runs) |
 | R6 | More examples (sharp corners, flapping filament, ...) | plan proposed |
 
+## Requested 2026-11-28 (third round): property contrasts
+
+| # | item | status |
+|---|---|---|
+| P1 | Viscosity contrast (solid viscosity eta_s != mu_f), keeping the direct solves | design below; implementing |
+| P2 | Density contrast (rho_s != rho_f), keeping the direct solves | design below; after P1 |
+
+Design P1 (viscosity). Write the stress on each side as 2 mu0 D + sigma_extra, with mu0 = max(mu_f, eta_s)
+in the implicit Helmholtz solve (constant coefficient, direct transform) and the remainders
+2(eta_s - mu0) D (solid) and 2(mu_f - mu0) D (fluid) explicit. For constant coefficients the split
+(implicit mu0, explicit mu - mu0, mu0 >= max mu) is unconditionally stable. The remainders enter
+exactly like the solid stress: bulk divergence on each side, and their jump [sigma_extra] n in the
+traction jumps (generalizing sigma_s -> sigma_s + sigma_extra^- - sigma_extra^+). D on each side is taken
+from cells whose stencil stays on that side and extended across (as for the solid stress), since
+grad u jumps at the interface. Tests: lid/vortex runs with eta_s/mu_f = 1 reproduce the current
+results; convergence with eta_s/mu_f = 10; energy dissipation consistent.
+
+Design P2 (density). Projection div((1/rho) grad p) = div u*/dt with the Dodd-Ferrante (2014)
+splitting (1/rho) grad p ~ (1/rho0) grad p^{n+1} + (1/rho - 1/rho0) grad p_hat, p_hat = 2p^n - p^{n-1},
+rho0 = min rho: the Poisson operator stays constant-coefficient. Jump conditions change: [p] is
+unchanged (traction), but the derivative jumps follow from continuity of the material
+acceleration, (1/rho)(-grad p + mu Lap u + f) continuous, instead of [grad p] = mu[Lap u] - [f].
+Viscous term: nu = mu/rho jumps -> same constant-plus-explicit split as P1. Gravity as a body force.
+Validation: a heavy (nearly rigid) disc settling in a closed channel, against the 2D sedimentation
+benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and trajectory.
+
 ## Resolved
 
 - **#4 Derivation appendix** (2026-11-28). paper/main.tex Appendix A (first- and second-derivative

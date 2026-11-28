@@ -13,3 +13,6 @@ r python3 benchmarks/iim_lid_disc.py 192 4 sharp
 r python3 benchmarks/iim_lid_snapshots.py 192 outputs/lid_snapshots_gform.png
 r python3 -c "import sys; sys.path.insert(0,'benchmarks'); import iim_vortex_disc as V; d=V.cached('sharp',512,model='gform'); print('vortex gform N=512 KE',float(d['KE']))"
 echo "[$(date +%H:%M)] ALL DONE" >> "$LOG"
+# P1 viscosity contrast: eta_s = 10 mu_f convergence (appended 2026-11-28)
+for N in 32 64 128 256; do r python3 -c "import sys; sys.path.insert(0,'benchmarks'); import iim_vortex_disc as V; d=V.cached('sharp',$N,model='gform',eta_s=0.1); print('vortex eta0.1 N=$N KE',float(d['KE']))"; done
+echo "[$(date +%H:%M)] P1 DONE" >> "$LOG"

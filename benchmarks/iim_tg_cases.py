@@ -35,7 +35,7 @@ CASES = dict(
     sls=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=0.5, G=1.5, t_end=2.0, snaps=(0.4, 0.8, 1.2, 1.6, 2.0)),
     jain_rm=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=1.0, G=0.0, t_end=1.0, snaps=()),
     jain_sls=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=0.5, G=0.5, t_end=1.0, snaps=()),
-    neo=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=2.0, G=0.0, t_end=2.0, snaps=()),
+    neo=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=2.0, G=0.0, t_end=2.0, snaps=(0.4, 0.8, 1.2, 1.6, 2.0)),
 )
 OUT = os.path.join(ROOT, "outputs", "iim_tg")
 
@@ -151,7 +151,7 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf"):
         area = np.sum(1.0 - smoothed_heaviside(phi, 1.5 * h)) * h * h
         hist.append(((n + 1) * dt, KE, W, area))
         if (n + 1) in snap_steps:
-            snaps[snap_steps[n + 1]] = dict(phi=phi.copy(), uc=uc.copy(), vc=vc.copy())
+            snaps[snap_steps[n + 1]] = dict(phi=phi.copy(), uc=uc.copy(), vc=vc.copy(), X1=X1.copy(), X2=X2.copy())
     return np.array(hist), snaps
 
 
