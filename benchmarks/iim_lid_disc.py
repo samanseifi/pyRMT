@@ -56,7 +56,7 @@ def advect_only(u, v, h, dt, nu):
     return momentum_predictor_lid_semilag(u, v, 0.0, h, h, dt, U_LID)
 
 
-def run_sharp(N, fac, t_end=24.0, log_every=2.0):
+def run_sharp(N, fac, t_end=24.0, log_every=2.0, snap_times=None):
     h = 1.0 / N; xc = (np.arange(N) + 0.5) * h; Xc, Yc = np.meshgrid(xc, xc)
     Xg, Yg = np.meshgrid(np.arange(N) * h, np.arange(N) * h)
     u = np.zeros((N, N + 1)); v = np.zeros((N + 1, N)); nu = MU_F / RHO
@@ -67,6 +67,7 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0):
     eig = poisson_eigs_neumann(N, N, h, h)
     dt = fac * min(0.3 * h / U_LID, 0.2 * h * h / nu); n = int(np.ceil(t_end / dt - 1e-9)); dt = t_end / n
     Gp = (np.zeros((N, N)), np.zeros((N, N))); wc = 4.0 * h; traj = []; nxt = log_every
+    snaps = []; sq = sorted(snap_times) if snap_times else []
     for k in range(n):
         uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
         phi = phi0(X1, X2); sm = (phi <= 0).astype(float)
@@ -105,10 +106,13 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0):
         traj.append(((k + 1) * dt, (w * Xc).sum() / w.sum(), (w * Yc).sum() / w.sum(),
                      Jc[mi].min() if mi.any() else 1.0, Jc[mi].max() if mi.any() else 1.0,
                      wa.sum() * h * h, Xc[ins].mean(), Yc[ins].mean()))
+        if sq and (k + 1) * dt >= sq[0] - 0.5 * dt:
+            snaps.append(dict(t=(k + 1) * dt, phi=phi.copy(), uc=0.5 * (u[:, :-1] + u[:, 1:]), vc=0.5 * (v[:-1, :] + v[1:, :]),
+                              X1=X1.copy(), X2=X2.copy(), Xc=Xc, Yc=Yc)); sq.pop(0)
         if (k + 1) * dt >= nxt - 1e-12:
             print(f"  sharp N={N} f={fac} t={(k + 1) * dt:6.2f} centroid ({traj[-1][1]:.4f},{traj[-1][2]:.4f}) "
                   f"J in [{traj[-1][3]:.2f},{traj[-1][4]:.2f}]", flush=True); nxt += log_every
-    return np.array(traj)
+    return (np.array(traj), snaps) if snap_times else np.array(traj)
 
 
 def run_blended(N, fac, t_end=24.0, band=2.0):

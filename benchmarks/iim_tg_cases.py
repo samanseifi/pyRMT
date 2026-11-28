@@ -1,0 +1,136 @@
+"""Sharp-interface (RM-IIM) runs of the four-cell Taylor-Green disc cases of the paper.
+
+Free-slip unit box, stream function psi0 sin(k x) sin(k y), k = kw*pi, disc of radius R at the
+extensional centre (0.5, 0.5). The solid stress is
+    sigma_s = mu_s dev(F F^T)      (equilibrium branch, from the reference map; omitted if mu_s = 0)
+            + G dev(b_e)           (log-conformation branch, relaxation time tau)
+imposed through the interface jump conditions of pyRMT.iim (bc = "freeslip"), as in
+iim_vortex_disc.run_sharp. Cases:
+    jain : Jain, Kamrin & Mani (2019) disc in TG -- R=0.2, mu_f=1e-3, psi0=0.05, kw=2,
+           conformation branch only, G=1, tau=inf, t<=1
+    sls  : standard linear solid -- R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=0.5, G=1.5, tau given, t<=2
+    jain_rm : the jain case with the stress from the reference map (neo-Hookean mu_s=1). With the
+           conformation stress the sharp scheme is unstable at this viscosity (blow-up at t~0.33 at
+           N=64 and t~0.2 at N=128, independent of the step; stable at mu_f=1e-2).
+    neo  : the sls flow with a neo-Hookean solid mu_s=2 (the tau->inf check of the sls case)
+Energies: KE over the box; stored elastic energy W = sum of (mu/2)(tr b - 2 - ln det b) per branch,
+weighted by the smooth solid indicator 1 - H(phi, 2h). Also the smooth-weight solid area.
+Runs are cached in outputs/iim_tg/<case>[_tau<tau>]_N<N>.npz (history + snapshots).
+
+Usage: python benchmarks/iim_tg_cases.py <case> <N> [tau]
+"""
+import os, sys
+import numpy as np
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pyRMT.mac import momentum_predictor_freeslip, poisson_eigs_neumann, cell_velocity_gradient
+from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, advance_conformation,
+                             solid_cauchy_stress, smoothed_heaviside)
+from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp
+from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
+from iim_vortex_disc import _extend, _nb, NL, SCHEME
+
+CASES = dict(
+    jain=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=0.0, G=1.0, t_end=1.0, snaps=()),
+    sls=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=0.5, G=1.5, t_end=2.0, snaps=(0.4, 0.8, 1.2, 1.6, 2.0)),
+    jain_rm=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=1.0, G=0.0, t_end=1.0, snaps=()),
+    neo=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=2.0, G=0.0, t_end=2.0, snaps=()),
+)
+OUT = os.path.join(ROOT, "outputs", "iim_tg")
+
+
+def _FFt(X1, X2, h):
+    g11 = np.gradient(X1, h, axis=1); g12 = np.gradient(X1, h, axis=0)
+    g21 = np.gradient(X2, h, axis=1); g22 = np.gradient(X2, h, axis=0)
+    det = g11 * g22 - g12 * g21; det = np.where(np.abs(det) > 1e-12, det, 1e-12)
+    # F = (grad xi)^{-1}; b = F F^T; J = 1/det
+    i11, i12, i21, i22 = g22 / det, -g12 / det, -g21 / det, g11 / det
+    return i11 * i11 + i12 * i12, i11 * i21 + i12 * i22, i21 * i21 + i22 * i22, 1.0 / det
+
+
+def run(case, N, tau=np.inf, dt_scale=1.0):
+    c = CASES[case]; R, mu_f, psi0, kw, mu_s, G, t_end = (c[k] for k in ("R", "mu_f", "psi0", "kw", "mu_s", "G", "t_end"))
+    rho = 1.0; nu = mu_f / rho; x0 = y0 = 0.5
+    h = 1.0 / N; xc = (np.arange(N) + 0.5) * h; Xc, Yc = np.meshgrid(xc, xc)
+    Xg, Yg = np.meshgrid(np.arange(N) * h, np.arange(N) * h)
+    xf = np.arange(N + 1) * h; Xu, Yu = np.meshgrid(xf, xc); Xv, Yv = np.meshgrid(xc, xf)
+    k = kw * np.pi
+    u = psi0 * k * np.sin(k * Xu) * np.cos(k * Yu); v = -psi0 * k * np.cos(k * Xv) * np.sin(k * Yv)
+    u[:, 0] = u[:, -1] = 0.0; v[0, :] = v[-1, :] = 0.0
+    phi0 = lambda a, b: np.hypot(a - x0, b - y0) - R
+    phi = phi0(Xc, Yc); sm = (phi <= 0).astype(float)
+    X1, X2 = extrapolate_reference_map(Xc * sm, Yc * sm, phi, h, h, NL)
+    p11 = np.zeros((N, N)); p12 = np.zeros((N, N)); p22 = np.zeros((N, N))
+    eig = poisson_eigs_neumann(N, N, h, h)
+    cs = np.sqrt((mu_s + G) / rho)
+    dt0 = min(0.25 * h / (psi0 * k), 0.25 * h / cs) * dt_scale
+    nstep = int(np.ceil(t_end / dt0 - 1e-9)); dt = t_end / nstep
+    Gp = (np.zeros((N, N)), np.zeros((N, N))); wc = 4.0 * h
+    hist = []; snaps = {}; snap_steps = {int(round(s / dt)): s for s in c["snaps"]}
+    for n in range(nstep):
+        uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
+        phi = phi0(X1, X2); sm = (phi <= 0).astype(float)
+        X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
+        X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
+        X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL)
+        phi = phi0(X1, X2); ins = phi <= 0; near = phi < (NL - 1) * h
+        S1 = np.zeros((N, N)); S2 = np.zeros((N, N)); S3 = np.zeros((N, N))
+        if mu_s > 0:
+            sxx, sxy, syy, _ = solid_cauchy_stress(X1, X2, h, h, mu_s, 0.0, phi, isochoric=True, detg_clamp=3.0)
+            trs = 0.5 * (sxx + syy); e1, e2, e3 = _extend([sxx - trs, sxy, syy - trs], _nb(ins, False), h)
+            S1 += np.where(near, e1, 0.0); S2 += np.where(near, e2, 0.0); S3 += np.where(near, e3, 0.0)
+        if G > 0:
+            p11, p12, p22 = advance_conformation(p11, p12, p22, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc, NL)
+            L11, L12, L21, L22 = cell_velocity_gradient(u, v, h, h)
+            p11, p12, p22 = logconf_local_step_strang(p11, p12, p22, L11, L12, L21, L22, tau, dt)
+            p11, p12, p22 = _extend([p11, p12, p22], _nb(ins, True), h)
+            b11, b12, b22 = sym_exp(p11, p12, p22); tr = 0.5 * (b11 + b22)
+            S1 += np.where(near, G * (b11 - tr), 0.0); S2 += np.where(near, G * b12, 0.0); S3 += np.where(near, G * (b22 - tr), 0.0)
+        Jm = traction_jumps(phi, S1, S2, S3, rho * nu)
+        fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
+        dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
+        dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
+        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=rho * nu, h=h)
+        ua, va = momentum_predictor_freeslip(u, v, 0.0, h, h, dt)
+        kw_ = dict(f_u=fb[0], f_v=fb[1], J2=J2, bc="freeslip")
+        if n == 0:
+            for _ in range(3):
+                _, _, _, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu, rho, None, eig, phi, Jm, G_old=Gp, **kw_)
+        un, vn, p, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu, rho, None, eig, phi, Jm, G_old=Gp, **kw_)
+        u[:, :-1] = un; v[:-1, :] = vn
+        if not np.all(np.isfinite(un)):
+            print(f"  [{case} N={N}: non-finite at t={(n + 1) * dt:.3f}]", flush=True); break
+        # diagnostics
+        uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
+        KE = 0.5 * np.sum(uc ** 2 + vc ** 2) * h * h
+        w = 1.0 - smoothed_heaviside(phi, 2 * h); W = 0.0
+        if mu_s > 0:
+            f11, f12, f22, J = _FFt(X1, X2, h); ok = (w > 0) & (J > 0.2)
+            W += 0.5 * mu_s * np.sum(np.where(ok, w * (f11 + f22 - 2.0 - np.log(np.where(ok, J * J, 1.0))), 0.0)) * h * h
+        if G > 0:
+            W += 0.5 * G * np.sum(w * ((b11 + b22) - 2.0 - (p11 + p22))) * h * h
+        area = np.sum(1.0 - smoothed_heaviside(phi, 1.5 * h)) * h * h
+        hist.append(((n + 1) * dt, KE, W, area))
+        if (n + 1) in snap_steps:
+            snaps[snap_steps[n + 1]] = dict(phi=phi.copy(), uc=uc.copy(), vc=vc.copy())
+    return np.array(hist), snaps
+
+
+def cached(case, N, tau=np.inf):
+    os.makedirs(OUT, exist_ok=True)
+    tg = "" if np.isinf(tau) else f"_tau{tau:g}"
+    fn = os.path.join(OUT, f"{case}{tg}_N{N}.npz")
+    if os.path.isfile(fn):
+        d = np.load(fn, allow_pickle=True); return d["hist"], d["snaps"].item()
+    import time; t0 = time.perf_counter()
+    hist, snaps = run(case, N, tau)
+    print(f"  {case}{tg} N={N}: {len(hist)} steps, {time.perf_counter() - t0:.0f}s", flush=True)
+    np.savez(fn, hist=hist, snaps=np.array(snaps, dtype=object)); return hist, snaps
+
+
+if __name__ == "__main__":
+    case, N = sys.argv[1], int(sys.argv[2]); tau = float(sys.argv[3]) if len(sys.argv) > 3 else np.inf
+    hist, _ = cached(case, N, tau)
+    t, KE, W, A = hist.T
+    print(f"{case} tau={tau:g} N={N}: t_end {t[-1]:.2f}  KE0 {KE[0]:.4e}  Wmax {W.max():.4e} at t={t[W.argmax()]:.3f}"
+          f"  area drift {A[-1] / A[0] - 1:+.2e}")
