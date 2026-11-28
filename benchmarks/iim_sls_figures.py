@@ -14,11 +14,11 @@ if __name__ == "__main__":
     import matplotlib; matplotlib.use("Agg")
     from _plotstyle import apply as _s; _s()
     import matplotlib.pyplot as plt
-    H = {tau: cached("sls", 128, tau) for tau in (1000.0, 1.0, 0.25)}; neo = cached("neo", 128)[0]
+    H = {tau: cached("sls", 128, tau, "gform") for tau in (1.0, 0.25)}; neo = cached("neo", 128)[0]
     fig, ax = plt.subplots(figsize=(5.2, 4.2))
-    for tau, c, lab in ((1000.0, "k", r"$\tau=10^{3}$ (elastic limit)"), (1.0, "blue", r"$\tau=1$"), (0.25, "red", r"$\tau=0.25$")):
-        h = H[tau][0]; ax.plot(h[:, 0], h[:, 2], "-", color=c, lw=1.8 if tau > 1 else 1.5, label=lab)
-    ax.plot(neo[::12, 0], neo[::12, 2], "o", mfc="none", mec="0.45", ms=4, label=r"neo-Hookean, $\mu_s=2$")
+    ax.plot(neo[:, 0], neo[:, 2], "-", color="k", lw=1.8, label=r"$\tau\to\infty$ (elastic)")
+    for tau, c, ls, lab in ((1.0, "blue", "--", r"$\tau=1$"), (0.25, "red", "-.", r"$\tau=0.25$")):
+        h = H[tau][0]; ax.plot(h[:, 0], h[:, 2], ls, color=c, lw=1.6, label=lab)
     ax.set_xlabel("time $t$"); ax.set_ylabel(r"stored elastic energy"); ax.set_xlim(0, 2); ax.legend(fontsize=10)
     fig.tight_layout(); fig.savefig(os.path.join(out, "sharp_sls_energy.png"), dpi=200); plt.close(fig)
     snaps = H[1.0][1]; ts = sorted(snaps); N = snaps[ts[0]]["phi"].shape[0]; xc = (np.arange(N) + 0.5) / N

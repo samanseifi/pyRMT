@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pyRMT.mac import momentum_predictor_freeslip, poisson_eigs_neumann, cell_velocity_gradient
 from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, advance_conformation,
                              solid_cauchy_stress, smoothed_heaviside)
-from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp
+from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp, sym_log
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
 from iim_vortex_disc import _extend, _nb, NL, SCHEME
 
@@ -34,6 +34,7 @@ CASES = dict(
     jain=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=0.0, G=1.0, t_end=1.0, snaps=()),
     sls=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=0.5, G=1.5, t_end=2.0, snaps=(0.4, 0.8, 1.2, 1.6, 2.0)),
     jain_rm=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=1.0, G=0.0, t_end=1.0, snaps=()),
+    jain_sls=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=0.5, G=0.5, t_end=1.0, snaps=()),
     neo=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=2.0, G=0.0, t_end=2.0, snaps=()),
 )
 OUT = os.path.join(ROOT, "outputs", "iim_tg")
@@ -48,7 +49,7 @@ def _FFt(X1, X2, h):
     return i11 * i11 + i12 * i12, i11 * i21 + i12 * i22, i21 * i21 + i22 * i22, 1.0 / det
 
 
-def run(case, N, tau=np.inf, dt_scale=1.0):
+def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf"):
     c = CASES[case]; R, mu_f, psi0, kw, mu_s, G, t_end = (c[k] for k in ("R", "mu_f", "psi0", "kw", "mu_s", "G", "t_end"))
     rho = 1.0; nu = mu_f / rho; x0 = y0 = 0.5
     h = 1.0 / N; xc = (np.arange(N) + 0.5) * h; Xc, Yc = np.meshgrid(xc, xc)
@@ -70,6 +71,9 @@ def run(case, N, tau=np.inf, dt_scale=1.0):
     for n in range(nstep):
         uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
         phi = phi0(X1, X2); sm = (phi <= 0).astype(float)
+        if G > 0 and branch == "gform":            # C^{-1} at the start of the step, carried with the material
+            h11 = np.gradient(X1, h, axis=1); h12 = np.gradient(X1, h, axis=0); h21 = np.gradient(X2, h, axis=1); h22 = np.gradient(X2, h, axis=0)
+            C0 = [h11 * h11 + h12 * h12 + 1e-12, h11 * h21 + h12 * h22, h21 * h21 + h22 * h22 + 1e-12]
         X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL)
@@ -79,7 +83,39 @@ def run(case, N, tau=np.inf, dt_scale=1.0):
             sxx, sxy, syy, _ = solid_cauchy_stress(X1, X2, h, h, mu_s, 0.0, phi, isochoric=True, detg_clamp=3.0)
             trs = 0.5 * (sxx + syy); e1, e2, e3 = _extend([sxx - trs, sxy, syy - trs], _nb(ins, False), h)
             S1 += np.where(near, e1, 0.0); S2 += np.where(near, e2, 0.0); S3 += np.where(near, e3, 0.0)
-        if G > 0:
+        if G > 0 and branch == "gform":
+            # relaxing branch in the reference configuration: b_e = F G F^T, DG/Dt = -(G - C^{-1})/tau,
+            # C^{-1} = grad(xi) grad(xi)^T. psi = log G is advected passively (no velocity gradient),
+            # then relaxed exactly toward C^{-1} with the updated map.
+            p11, p12, p22 = advance_conformation(p11, p12, p22, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc, NL)
+            g11 = np.gradient(X1, h, axis=1); g12 = np.gradient(X1, h, axis=0)
+            g21 = np.gradient(X2, h, axis=1); g22 = np.gradient(X2, h, axis=0)
+            c11 = g11 * g11 + g12 * g12; c12 = g11 * g21 + g12 * g22; c22 = g21 * g21 + g22 * g22   # C^{-1}
+            if np.isfinite(tau):
+                # exact exponential integral with C^{-1} linear over the step (second order); the
+                # weights e, w0, w1 are non-negative and sum to one, so G stays SPD for any dt/tau
+                # carried as log C^{-1}: component-wise interpolation of C^{-1} itself need not stay SPD
+                lq = sym_log(*C0); lq = [advect_reference_map(c, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) for c in lq]
+                C0 = list(sym_exp(*lq))
+                e = np.exp(-dt / tau); x = dt / tau; w1 = 1 - (1 - e) / x; w0 = (1 - e) / x - e
+                G11, G12, G22 = sym_exp(p11, p12, p22)
+                G11 = e * G11 + w0 * C0[0] + w1 * c11; G12 = e * G12 + w0 * C0[1] + w1 * c12; G22 = e * G22 + w0 * C0[2] + w1 * c22
+                kp = _nb(ins, False)
+                q11, q12, q22 = sym_log(G11, G12, G22)
+                p11 = np.where(kp, q11, p11); p12 = np.where(kp, q12, p12); p22 = np.where(kp, q22, p22)
+            p11, p12, p22 = _extend([p11, p12, p22], _nb(ins, False), h)
+            G11, G12, G22 = sym_exp(p11, p12, p22)
+            det = g11 * g22 - g12 * g21; det = np.where(np.abs(det) > 1e-12, det, 1e-12)
+            f11, f12, f21, f22 = g22 / det, -g12 / det, -g21 / det, g11 / det                   # F = (grad xi)^{-1}
+            a11 = f11 * G11 + f12 * G12; a12 = f11 * G12 + f12 * G22; a21 = f21 * G11 + f22 * G12; a22 = f21 * G12 + f22 * G22
+            b11 = a11 * f11 + a12 * f12; b12 = a11 * f21 + a12 * f22; b22 = a21 * f21 + a22 * f22
+            okb = ins & (b11 > 0) & (b22 > 0) & (b11 * b22 - b12 * b12 > 0)
+            pb11, pb12, pb22 = sym_log(np.where(okb, b11, 1.0), np.where(okb, b12, 0.0), np.where(okb, b22, 1.0))
+            Wg = np.where(okb, (b11 + b22) - 2.0 - (pb11 + pb22), 0.0)          # energy density, unextended b
+            e11, e12, e22 = _extend([b11, b12, b22], _nb(ins, False), h)
+            tr = 0.5 * (e11 + e22)
+            S1 += np.where(near, G * (e11 - tr), 0.0); S2 += np.where(near, G * e12, 0.0); S3 += np.where(near, G * (e22 - tr), 0.0)
+        elif G > 0:
             p11, p12, p22 = advance_conformation(p11, p12, p22, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc, NL)
             L11, L12, L21, L22 = cell_velocity_gradient(u, v, h, h)
             p11, p12, p22 = logconf_local_step_strang(p11, p12, p22, L11, L12, L21, L22, tau, dt)
@@ -108,7 +144,10 @@ def run(case, N, tau=np.inf, dt_scale=1.0):
             f11, f12, f22, J = _FFt(X1, X2, h); ok = (w > 0) & (J > 0.2)
             W += 0.5 * mu_s * np.sum(np.where(ok, w * (f11 + f22 - 2.0 - np.log(np.where(ok, J * J, 1.0))), 0.0)) * h * h
         if G > 0:
-            W += 0.5 * G * np.sum(w * ((b11 + b22) - 2.0 - (p11 + p22))) * h * h
+            if branch == "gform":
+                W += 0.5 * G * np.sum(w * Wg) * h * h
+            else:
+                W += 0.5 * G * np.sum(w * ((b11 + b22) - 2.0 - (p11 + p22))) * h * h
         area = np.sum(1.0 - smoothed_heaviside(phi, 1.5 * h)) * h * h
         hist.append(((n + 1) * dt, KE, W, area))
         if (n + 1) in snap_steps:
@@ -116,21 +155,22 @@ def run(case, N, tau=np.inf, dt_scale=1.0):
     return np.array(hist), snaps
 
 
-def cached(case, N, tau=np.inf):
+def cached(case, N, tau=np.inf, branch="conf"):
     os.makedirs(OUT, exist_ok=True)
-    tg = "" if np.isinf(tau) else f"_tau{tau:g}"
+    tg = ("" if np.isinf(tau) else f"_tau{tau:g}") + ("" if branch == "conf" else f"_{branch}")
     fn = os.path.join(OUT, f"{case}{tg}_N{N}.npz")
     if os.path.isfile(fn):
         d = np.load(fn, allow_pickle=True); return d["hist"], d["snaps"].item()
     import time; t0 = time.perf_counter()
-    hist, snaps = run(case, N, tau)
+    hist, snaps = run(case, N, tau, branch=branch)
     print(f"  {case}{tg} N={N}: {len(hist)} steps, {time.perf_counter() - t0:.0f}s", flush=True)
     np.savez(fn, hist=hist, snaps=np.array(snaps, dtype=object)); return hist, snaps
 
 
 if __name__ == "__main__":
     case, N = sys.argv[1], int(sys.argv[2]); tau = float(sys.argv[3]) if len(sys.argv) > 3 else np.inf
-    hist, _ = cached(case, N, tau)
+    branch = sys.argv[4] if len(sys.argv) > 4 else "conf"
+    hist, _ = cached(case, N, tau, branch)
     t, KE, W, A = hist.T
     print(f"{case} tau={tau:g} N={N}: t_end {t[-1]:.2f}  KE0 {KE[0]:.4e}  Wmax {W.max():.4e} at t={t[W.argmax()]:.3f}"
           f"  area drift {A[-1] / A[0] - 1:+.2e}")

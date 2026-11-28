@@ -13,7 +13,7 @@ TIMES = [1.17, 2.34, 3.52, 4.69, 5.86, 7.03, 8.20]
 
 if __name__ == "__main__":
     N, png = int(sys.argv[1]), sys.argv[2]
-    fn = os.path.join(OUT, f"snaps_sharp_N{N}.npz")
+    fn = os.path.join(OUT, f"snaps_gform_N{N}.npz")
     if os.path.isfile(fn):
         d = np.load(fn, allow_pickle=True); snaps = list(d["snaps"])
     else:

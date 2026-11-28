@@ -55,6 +55,27 @@ def _nb(ins, corners):
     return g
 
 
+def gform_update(p11, p12, p22, X1o, X2o, X1, X2, uc, vc, Xg, Yg, dt, h, phi, tau, wc):
+    """One step of the relaxing branch in the reference configuration (pyRMT.refconf): advect
+    psi = log G (and log C^{-1} of the start of the step), relax exactly toward C^{-1}, extend from
+    the cells whose 5-point stencil is solid, and return psi and the extended b_e = F G F^T.
+    X1o, X2o: the reference map before this step's advection; X1, X2, phi: after it."""
+    from pyRMT import refconf as RC
+    from pyRMT.viscoelastic import sym_exp, sym_log
+    ins = phi <= 0; kp = _nb(ins, False)
+    p11, p12, p22 = advance_conformation(p11, p12, p22, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc, NL)
+    if np.isfinite(tau):
+        lc = sym_log(*RC.cinv(X1o, X2o, h))
+        lc = [advect_reference_map(c, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) for c in lc]
+        q11, q12, q22 = RC.relax(p11, p12, p22, sym_exp(*lc), RC.cinv(X1, X2, h), tau, dt)
+        p11 = np.where(kp, q11, p11); p12 = np.where(kp, q12, p12); p22 = np.where(kp, q22, p22)
+    p11, p12, p22 = _extend([p11, p12, p22], kp, h)
+    b11, b12, b22 = RC.finger(p11, p12, p22, X1, X2, h)
+    braw = (b11, b12, b22)
+    b11, b12, b22 = _extend([b11, b12, b22], kp, h)
+    return p11, p12, p22, (b11, b12, b22), braw
+
+
 def run_sharp(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=False):
     R, x0, y0, mu_f, U0, G, rho = (P[k] for k in ("R", "x0", "y0", "mu_f", "U0", "G", "rho"))
     h = 1.0 / N; xc = (np.arange(N) + 0.5) * h; Xc, Yc = np.meshgrid(xc, xc)
@@ -74,12 +95,16 @@ def run_sharp(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=False
     hist = []
     for n in range(nstep):
         uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
-        phi = phi0(X1, X2); sm = (phi <= 0).astype(float)
+        phi = phi0(X1, X2); sm = (phi <= 0).astype(float); X1o, X2o = X1.copy(), X2.copy()
         X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL)
         phi = phi0(X1, X2); ins = phi <= 0
-        if model == "elastic":
+        if model == "gform":
+            p11, p12, p22, (b11, b12, b22), _ = gform_update(p11, p12, p22, X1o, X2o, X1, X2, uc, vc, Xg, Yg, dt, h, phi, tau, wc)
+            tr = 0.5 * (b11 + b22); near = phi < (NL - 1) * h
+            S1 = np.where(near, G * (b11 - tr), 0.0); S2 = np.where(near, G * b12, 0.0); S3 = np.where(near, G * (b22 - tr), 0.0)
+        elif model == "elastic":
             sxx, sxy, syy, _ = solid_cauchy_stress(X1, X2, h, h, G, 0.0, phi, isochoric=True, detg_clamp=3.0)
             S1, S2, S3 = _extend([sxx, sxy, syy], _nb(ins, False), h)
         else:
@@ -117,7 +142,11 @@ def _energies(u, v, phi, X1, X2, p11, p12, p22, model, G, h):
     uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
     KE = 0.5 * np.sum(uc ** 2 + vc ** 2) * h * h
     w = 1.0 - smoothed_heaviside(phi, 2 * h)
-    if model == "elastic":
+    if model == "gform":
+        from pyRMT import refconf as RC
+        b11, b12, b22 = RC.finger(p11, p12, p22, X1, X2, h)
+        W = 0.5 * G * np.sum(w * RC.energy_density(b11, b12, b22, w > 0)) * h * h
+    elif model == "elastic":
         g11 = np.gradient(X1, h, axis=1); g12 = np.gradient(X1, h, axis=0)
         g21 = np.gradient(X2, h, axis=1); g22 = np.gradient(X2, h, axis=0)
         det = g11 * g22 - g12 * g21; ok = (w > 0) & (det > 0.2)

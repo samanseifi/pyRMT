@@ -25,10 +25,12 @@ from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, ad
                              smoothed_heaviside)
 from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
+from iim_vortex_disc import gform_update
 
 X0, Y0, R, MU_F, G, U_LID, RHO = 0.6, 0.5, 0.2, 0.01, 0.1, 1.0, 1.0
 OUT = os.path.join(ROOT, "outputs", "iim_lid")
 NL, SCHEME = 5, "semilagrangian_cubic"
+TAU = np.inf          # relaxation time of the solid (elastic limit in the paper's case)
 
 
 def _nb3(ins):
@@ -70,16 +72,15 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0, snap_times=None):
     snaps = []; sq = sorted(snap_times) if snap_times else []
     for k in range(n):
         uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
-        phi = phi0(X1, X2); sm = (phi <= 0).astype(float)
+        phi = phi0(X1, X2); sm = (phi <= 0).astype(float); X1o, X2o = X1.copy(), X2.copy()
         X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL)
         phi = phi0(X1, X2); ins = phi <= 0
-        p11, p12, p22 = advance_conformation(p11, p12, p22, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc, NL)
-        L11, L12, L21, L22 = cell_velocity_gradient(u, v, h, h)
-        p11, p12, p22 = logconf_local_step_strang(p11, p12, p22, L11, L12, L21, L22, np.inf, dt)
-        p11, p12, p22 = _extend([p11, p12, p22], _nb3(ins), h)
-        b11, b12, b22 = sym_exp(p11, p12, p22); tr = 0.5 * (b11 + b22); near = phi < (NL - 1) * h
+        # relaxing branch in the reference configuration (pyRMT.refconf), tau = inf: b_e = F G F^T
+        p11, p12, p22, (b11, b12, b22), _ = gform_update(p11, p12, p22, X1o, X2o, X1, X2, uc, vc, Xg, Yg,
+                                                         dt, h, phi, TAU, wc)
+        tr = 0.5 * (b11 + b22); near = phi < (NL - 1) * h
         S1 = np.where(near, G * (b11 - tr), 0.0); S2 = np.where(near, G * b12, 0.0); S3 = np.where(near, G * (b22 - tr), 0.0)
         Jm = traction_jumps(phi, S1, S2, S3, RHO * nu)
         fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
@@ -128,7 +129,7 @@ def run_blended(N, fac, t_end=24.0, band=2.0):
 def cached(method, N, fac, t_end=24.0):
     os.makedirs(OUT, exist_ok=True)
     band = float(method[len("blended_w"):]) if method.startswith("blended_w") else 2.0   # e.g. blended_w1
-    fn = os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}_area.npy")
+    fn = os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}_gform.npy")
     if os.path.isfile(fn):
         return np.load(fn)
     t0 = time.perf_counter()
