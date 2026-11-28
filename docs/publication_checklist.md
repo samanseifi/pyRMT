@@ -7,7 +7,7 @@ evidence (script, numbers, commit) that closes it.
 
 | # | item | status |
 |---|---|---|
-| 1 | Conformation-stress instability at mu_f = 1e-3 (Jain disc-in-TG) | **resolved in code** (G-form); paper rewrite pending decision |
+| 1 | Conformation-stress instability at mu_f = 1e-3 (Jain disc-in-TG) | **resolved** (G-form adopted 2026-11-28; reruns of lid/vortex/temporal running) |
 | 2 | Area loss under strong stretching (0.75% at N = 128, SLS / neo-Hookean in TG) | open |
 | 3 | Quantitative viscoelastic validation (disc in shear: D(Ca) vs Gao & Hu, SLS D(Wi) limits) | open |
 | 4 | Derivation appendix (second-order jumps with bulk force; 2D correction formulas) | **resolved** 2026-11-28 |
@@ -31,7 +31,7 @@ evidence (script, numbers, commit) that closes it.
 | R1 | Abstract: method and high-level achievements only, no comparisons | **resolved** |
 | R2 | Remove DOIs from the references | **resolved** (doi/url fields stripped from refs.bib; 0 in PDF) |
 | R3 | Remove the boundary-condition contradiction (momentum step written as if periodic only) | **resolved** |
-| R4 | Less over-explanation | in progress (neo-Hookean, Jain sections trimmed; constitutive section waits on #1) |
+| R4 | Less over-explanation | in progress (neo-Hookean, Jain, constitutive sections rewritten shorter; convergence section after N=512) |
 | R5 | Figure 4: one more grid (N = 512) | running (queued after the G-form runs) |
 | R6 | More examples (sharp corners, flapping filament, ...) | plan proposed |
 
@@ -51,6 +51,12 @@ evidence (script, numbers, commit) that closes it.
   geometric VOF). Added (Crossref/arXiv verified): Nishiguchi 2024 C&F, Qiao-Riaz-Balaras 2026 PoF,
   Lara & Kamrin 2025 CMAME, Sun & Rycroft 2025 JCP, Prajapati 2025, Millet & Liberge 2026,
   Blomquist 2025, Aznaran 2026 (arXiv). Limits: no Google Scholar access; abstracts only for paywalled hits.
+
+- **#1 Conformation instability** (2026-11-28). User chose to adopt the reference-configuration form
+  throughout. Paper: constitutive section rewritten (b_e = F G F^T, eq. for G, exact second-order
+  SPD update); verification table recomputed with the new update (diag/gform_constitutive.py);
+  stretching-step text, velocity-gradient paragraph and algorithm updated; SLS section shows the
+  low-viscosity case (G-form to t=1, transported b_e diverges at t=0.30). Code d584ca0.
 
 ## Log
 
