@@ -38,7 +38,7 @@ if __name__ == "__main__":
         for m, (c, ls, lab) in refs.items():
             r = ref(m, comp); ax[j].plot(r[0], r[1], color=c, ls=ls, lw=1.5, label=lab)
         for N, ls, lw in ((64, ":", 1.4), (128, "--", 1.6), (256, "-", 2.0)):
-            h = runs[N]; ax[j].plot(h[:, 0], h[:, col], color="red", ls=ls, lw=lw, label=f"sharp, $N={N}$")
+            h = runs[N]; ax[j].plot(h[:, 0], h[:, col], color="red", ls=ls, lw=lw, label=f"present, $N={N}$")
         ax[j].set_xlabel("time $t$"); ax[j].set_xlim(0, 1)
     ax[0].set_ylabel("kinetic energy"); ax[0].set_ylim(0.010, 0.026); ax[0].set_title("(a) kinetic energy"); ax[0].legend(loc="upper right", fontsize=8.5)
     ax[1].set_ylabel("strain energy"); ax[1].set_ylim(0, 0.011); ax[1].set_title("(b) strain energy")

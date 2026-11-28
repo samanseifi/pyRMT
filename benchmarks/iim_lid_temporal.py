@@ -19,7 +19,7 @@ if __name__ == "__main__":
     from _plotstyle import apply as _s; _s()
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=(5.4, 4.2)); f = np.array(fs[:-1])
-    ax.loglog(f, d, "o-", color="red", label="sharp interface, $N=96$")
+    ax.loglog(f, d, "o-", color="red", label="$N=96$")
     ax.loglog(f, d[-1] * f / f[-1], "k--", lw=1, label=r"$O(\Delta t)$")
     ax.loglog(f, d[-1] * (f / f[-1]) ** 2, "k:", lw=1, label=r"$O(\Delta t^2)$")
     ax.set_xlabel(r"$\Delta t$ / explicit step"); ax.set_ylabel(r"max $|\mathbf{x}_c(\Delta t)-\mathbf{x}_c(\Delta t/2)|$")
