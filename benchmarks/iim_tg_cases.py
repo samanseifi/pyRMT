@@ -32,10 +32,10 @@ from iim_vortex_disc import _extend, _nb, NL, SCHEME
 
 CASES = dict(
     jain=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=0.0, G=1.0, t_end=1.0, snaps=()),
-    sls=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=0.5, G=1.5, t_end=2.0, snaps=(0.4, 0.8, 1.2, 1.6, 2.0)),
+    sls=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=0.5, G=1.5, t_end=2.0, snaps=(0.15, 0.3, 0.5, 1.0, 2.0)),
     jain_rm=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=1.0, G=0.0, t_end=1.0, snaps=()),
     jain_sls=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=0.5, G=0.5, t_end=1.0, snaps=()),
-    neo=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=2.0, G=0.0, t_end=2.0, snaps=(0.4, 0.8, 1.2, 1.6, 2.0)),
+    neo=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=2.0, G=0.0, t_end=2.0, snaps=(0.15, 0.3, 0.5, 1.0, 2.0)),
 )
 OUT = os.path.join(ROOT, "outputs", "iim_tg")
 
@@ -148,8 +148,12 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf"):
                 W += 0.5 * G * np.sum(w * Wg) * h * h
             else:
                 W += 0.5 * G * np.sum(w * ((b11 + b22) - 2.0 - (p11 + p22))) * h * h
-        area = np.sum(1.0 - smoothed_heaviside(phi, 1.5 * h)) * h * h
-        hist.append(((n + 1) * dt, KE, W, area))
+        wa = 1.0 - smoothed_heaviside(phi, 1.5 * h); area = np.sum(wa) * h * h
+        mx, my = (wa * Xc).sum() / wa.sum(), (wa * Yc).sum() / wa.sum()          # Taylor deformation from
+        Ixx = (wa * (Xc - mx) ** 2).sum(); Iyy = (wa * (Yc - my) ** 2).sum(); Ixy = (wa * (Xc - mx) * (Yc - my)).sum()
+        l1 = 0.5 * (Ixx + Iyy) + np.sqrt(0.25 * (Ixx - Iyy) ** 2 + Ixy ** 2); l2 = Ixx + Iyy - l1
+        Dt = (np.sqrt(l1) - np.sqrt(l2)) / (np.sqrt(l1) + np.sqrt(l2))          # the second moments
+        hist.append(((n + 1) * dt, KE, W, area, Dt))
         if (n + 1) in snap_steps:
             snaps[snap_steps[n + 1]] = dict(phi=phi.copy(), uc=uc.copy(), vc=vc.copy(), X1=X1.copy(), X2=X2.copy())
     return np.array(hist), snaps
@@ -171,6 +175,6 @@ if __name__ == "__main__":
     case, N = sys.argv[1], int(sys.argv[2]); tau = float(sys.argv[3]) if len(sys.argv) > 3 else np.inf
     branch = sys.argv[4] if len(sys.argv) > 4 else "conf"
     hist, _ = cached(case, N, tau, branch)
-    t, KE, W, A = hist.T
+    t, KE, W, A = hist.T[:4]
     print(f"{case} tau={tau:g} N={N}: t_end {t[-1]:.2f}  KE0 {KE[0]:.4e}  Wmax {W.max():.4e} at t={t[W.argmax()]:.3f}"
           f"  area drift {A[-1] / A[0] - 1:+.2e}")
