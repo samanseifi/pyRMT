@@ -10,8 +10,10 @@ and the cell-Reynolds bound hold, cubic semi-Lagrangian beyond. Time step: dt = 
 dt_ref = min(0.3 dx / U, 0.2 dx^2 / nu) (the explicit step); fac = 4 is the paper's imex-sl run.
 
 Usage: python benchmarks/iim_lid_disc.py <N> <fac> <method> [t_end=24]
-Writes outputs/iim_lid/<method>_N<N>_f<fac>.npy: columns t, cx, cy (smooth-weight centroid),
-min J, max J (solid interior).
+Writes outputs/iim_lid/<method>_N<N>_f<fac>_t<t>_area.npy. Sharp: columns t, cx, cy (smooth-weight
+centroid), min J, max J (solid interior), area (smoothed indicator, width 1.5h), cx, cy (mean of the cells
+with phi <= 0). Blended: the same, with the two centroid definitions in the opposite order (the
+paper's driver records the cell-mean centroid first). The *_area-less files are the earlier 5-column runs.
 """
 import os, sys, io, time, contextlib
 import numpy as np
@@ -99,8 +101,10 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0):
         g21 = np.gradient(X2, h, axis=1); g22 = np.gradient(X2, h, axis=0)
         Jc = 1.0 / np.where(np.abs(g11 * g22 - g12 * g21) > 1e-12, g11 * g22 - g12 * g21, 1e-12)
         mi = phi < -2 * h
+        wa = 1.0 - smoothed_heaviside(phi, 1.5 * h); ins = phi <= 0
         traj.append(((k + 1) * dt, (w * Xc).sum() / w.sum(), (w * Yc).sum() / w.sum(),
-                     Jc[mi].min() if mi.any() else 1.0, Jc[mi].max() if mi.any() else 1.0))
+                     Jc[mi].min() if mi.any() else 1.0, Jc[mi].max() if mi.any() else 1.0,
+                     wa.sum() * h * h, Xc[ins].mean(), Yc[ins].mean()))
         if (k + 1) * dt >= nxt - 1e-12:
             print(f"  sharp N={N} f={fac} t={(k + 1) * dt:6.2f} centroid ({traj[-1][1]:.4f},{traj[-1][2]:.4f}) "
                   f"J in [{traj[-1][3]:.2f},{traj[-1][4]:.2f}]", flush=True); nxt += log_every
@@ -109,7 +113,7 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0):
 
 def run_blended(N, fac, t_end=24.0, band=2.0):
     import benchmarks.mac_soft_disc_lid as L
-    L.BAND_CELLS = band; run = L.run
+    L.BAND_CELLS = band; L.EXTRA_DIAG = True; run = L.run
     h = 1.0 / N; dt = fac * min(0.3 * h, 0.2 * h * h / (MU_F / RHO))
     with contextlib.redirect_stdout(io.StringIO()):
         tr = run(N=N, t_end=t_end, dt=dt, integrator="imex-sl", scheme=SCHEME, mu_s=G, viscoelastic=True,
@@ -120,7 +124,7 @@ def run_blended(N, fac, t_end=24.0, band=2.0):
 def cached(method, N, fac, t_end=24.0):
     os.makedirs(OUT, exist_ok=True)
     band = float(method[len("blended_w"):]) if method.startswith("blended_w") else 2.0   # e.g. blended_w1
-    fn = os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}.npy")
+    fn = os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}_area.npy")
     if os.path.isfile(fn):
         return np.load(fn)
     t0 = time.perf_counter()

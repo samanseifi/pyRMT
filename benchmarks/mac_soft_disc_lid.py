@@ -33,7 +33,8 @@ BAND_STRESS = False       # bug 2 fix: evaluate the reference-map stress across 
                           # well-defined band field (see material_band in viscoelastic_disc_tg).
 COMPACT_FORCE = True      # compact face divergence of the stress (bug 3)
 CONSISTENT_MASK = True    # cut and extrapolate psi with the same level set (bug 4)
-BAND_CELLS = 2.0          # half-width of the blend band in cells (the paper's value)
+BAND_CELLS = 2.0
+EXTRA_DIAG = False   # True: traj also records area, smooth-weight centroid (iim_lid_disc *_area runs)          # half-width of the blend band in cells (the paper's value)
 DETG_CLAMP = 3.0          # with COMPACT_FORCE: bound the local J = 1/det(grad xi) to [1/3, 3]. The compact
                           # force no longer averages away isolated interface cells with a corrupt
                           # extrapolated gradient (J spiked 1.6 -> 23 in one step at t~19.9, N=128);
@@ -197,7 +198,12 @@ def run(N=128, t_end=8.0, scheme="semilagrangian_cubic", w_cut_fac=0.0, detg_cla
             break
         cx = Xc[msk].mean(); cy = Yc[msk].mean()
         t += dt
-        traj.append((t, cx, cy, J.min(), J.max()))
+        if EXTRA_DIAG:   # area (smoothed indicator, width 1.5 dx) and the smooth-weight centroid of iim_lid_disc
+            wa = 1.0 - smoothed_heaviside(phi, 1.5 * dx); w2 = 1.0 - smoothed_heaviside(phi, 2.0 * dx)
+            traj.append((t, cx, cy, J.min(), J.max(), wa.sum() * dx * dy,
+                         (w2 * Xc).sum() / w2.sum(), (w2 * Yc).sum() / w2.sum()))
+        else:
+            traj.append((t, cx, cy, J.min(), J.max()))
         while snap_q and t >= snap_q[0]:
             uc2 = 0.5 * (u[:, :-1] + u[:, 1:]); vc2 = 0.5 * (v[:-1, :] + v[1:, :])
             snaps.append(dict(t=t, phi=phi.copy(), speed=np.sqrt(uc2**2 + vc2**2),
