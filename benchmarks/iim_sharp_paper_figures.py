@@ -22,7 +22,7 @@ OD = lambda e: " ".join(f"{np.log2(e[i] / e[i + 1]):.2f}" for i in range(len(e) 
 
 def vortex():
     import iim_vortex_disc as V
-    NS = [32, 64, 128, 256]; F = {N: V.cached("sharp", N) for N in NS}
+    NS = [32, 64, 128, 256, 512]; F = {N: V.cached("sharp", N, model="gform") for N in NS}
     D = [V.differences(F[a], F[2 * a], a) for a in NS[:-1]]
     d = {q: np.array([x[q] for x in D]) for q in D[0]}
     for q in ("vel_L2", "vel_bulk", "p_off", "p_bulk", "KE", "W", "centroid"):
@@ -96,12 +96,12 @@ def fig_lid(out):
     rd = lambda f, **k: np.loadtxt(os.path.join(ROOT, "data", f), delimiter=",", **k)
     cq = rd("Casquero2018_fig2f_dcib1024.csv", skiprows=1); s1024 = rd("Casquero2018_fig2f_sugiyama1024.csv", skiprows=1)
     jain = rd("Jain2019_fig17_jain128.csv", skiprows=1)[:, :2]
-    R = {N: np.load(os.path.join(LO, f"sharp_N{N}_f4_t24_area.npy"))[:, 1:3] for N in (128, 192)}
+    R = {N: np.load(os.path.join(LO, f"sharp_N{N}_f4_t24_gform.npy"))[:, 1:3] for N in (128, 192)}
     T = cKDTree(cq)
     for N in R: print(f"  present {N}: to Casquero mean {T.query(R[N])[0].mean():.2e}")
     cq = cq[cKDTree(R[192]).query(cq)[0] < 4e-3]          # the part of the t <= 50 curve that t <= 24 covers
     print(f"  Jain 128: {T.query(jain)[0].mean():.2e};  Sugiyama 1024: {T.query(s1024)[0].mean():.2e}")
-    tr = np.load(os.path.join(LO, "sharp_N128_f4_t24_area.npy")); tt, P = tr[:, 0], tr[:, 1:3]
+    tr = np.load(os.path.join(LO, "sharp_N128_f4_t24_gform.npy")); tt, P = tr[:, 0], tr[:, 1:3]
     order = lambda Q: Q[np.argsort(tt[cKDTree(P).query(Q)[1]], kind="stable")]   # order a curve along our trajectory
     cqo, s1o, jo = order(cq), order(s1024), order(jain)
     fig, ax = plt.subplots(1, 2, figsize=FIG2)
@@ -121,7 +121,7 @@ def fig_lid(out):
 def fig_snaps(out):
     import matplotlib.pyplot as plt
     from iim_lid_disc import OUT as LO
-    snaps = list(np.load(os.path.join(LO, "snaps_sharp_N192.npz"), allow_pickle=True)["snaps"])
+    snaps = list(np.load(os.path.join(LO, "snaps_gform_N192.npz"), allow_pickle=True)["snaps"])
     fig, axes = plt.subplots(2, 4, figsize=(11.6, 5.8)); axes = axes.ravel()
     lv1 = np.linspace(0.42, 0.78, 10); lv2 = np.linspace(0.32, 0.68, 10)
     vmax = max(np.hypot(s["uc"], s["vc"]).max() for s in snaps)

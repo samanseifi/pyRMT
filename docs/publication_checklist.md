@@ -32,14 +32,14 @@ evidence (script, numbers, commit) that closes it.
 | R2 | Remove DOIs from the references | **resolved** (doi/url fields stripped from refs.bib; 0 in PDF) |
 | R3 | Remove the boundary-condition contradiction (momentum step written as if periodic only) | **resolved** |
 | R4 | Less over-explanation | in progress (neo-Hookean, Jain, constitutive sections rewritten shorter; convergence section after N=512) |
-| R5 | Figure 4: one more grid (N = 512) | running (queued after the G-form runs) |
+| R5 | Figure 4: one more grid (N = 512) | **resolved**: G-form N = 32-512; finest pair shows the first-order time floor (dt ~ dx) |
 | R6 | More examples (sharp corners, flapping filament, ...) | plan proposed |
 
 ## Requested 2026-11-28 (third round): property contrasts
 
 | # | item | status |
 |---|---|---|
-| P1 | Viscosity contrast (solid viscosity eta_s != mu_f), keeping the direct solves | design below; implementing |
+| P1 | Viscosity contrast (solid viscosity eta_s != mu_f), keeping the direct solves | implemented; eta_s = 10 mu_f stable at N = 32, 64 but diverges at N = 128, 256 (explicit interface-traction lag); open |
 | P2 | Density contrast (rho_s != rho_f), keeping the direct solves | design below; after P1 |
 
 Design P1 (viscosity). Write the stress on each side as 2 mu0 D + sigma_extra, with mu0 = max(mu_f, eta_s)
@@ -105,3 +105,8 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   (log-conformation). Low-viscosity SLS (mu_f=1e-3, mu_s=G=0.5, tau=1, N=128): G-form runs to t=1,
   log-conformation blows up at t=0.30. Remaining limit: a Maxwell FLUID (mu_s=0) at mu_f=1e-3 still
   fails at N=128 (t=0.48) -- the F-folding limit of any F-based form; outside the viscoelastic-solid scope.
+
+- 2026-11-28, G-form reruns done: lid N=128/192 to Casquero 1.23e-3 / 8.7e-4 (transported b_e had
+  5.4e-4 / 3.3e-4); area -0.06%, J [0.92,1.06]. Vortex N=32-512 (gform): KE time-L2 orders 2.0/2.1/2.1;
+  velocity 1.8/1.4/1.5, pressure off cut cells 3.3/1.8/0.9 (finest pair at the dt~dx time floor).
+  tau=0.25 N=32-128: velocity 1.9, bulk 2.3, pressure bulk 2.9, KE 2.1. Temporal N=96: 1.3/1.0/1.0.
