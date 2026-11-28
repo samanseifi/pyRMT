@@ -1,6 +1,6 @@
 """Disc in the four-cell Taylor-Green vortex (Jain, Kamrin & Mani 2019, Fig. 14): kinetic and strain
 energy of the sharp-interface runs (iim_tg_cases.py, case jain_rm: neo-Hookean mu_s = 1 from the
-reference map) at N = 64, 128, 256, against Jain et al., Zhao et al. and Robinson-Mosher et al.
+reference map) at N = 128 (the resolution of the references), against Jain et al., Zhao et al. and Robinson-Mosher et al.
 (curves extracted from Jain et al. Fig. 14b, benchmarks/data/jain2019_fig14b_*.csv; bin-averaged and
 PCHIP-smoothed as in disc_tg_energy_figure.py). Writes <png>.
 Usage: python benchmarks/iim_jain_tg_figure.py <png>
@@ -31,16 +31,16 @@ if __name__ == "__main__":
     import matplotlib; matplotlib.use("Agg")
     from _plotstyle import apply as _s; _s()
     import matplotlib.pyplot as plt
-    refs = {"Jain": ("black", "--", "Jain et al."), "Zhao": ("blue", "-.", "Zhao et al."), "Mosher": ("darkgreen", ":", "Robinson-Mosher et al.")}
-    runs = {N: cached("jain_rm", N)[0] for N in (64, 128, 256)}
-    fig, ax = plt.subplots(1, 2, figsize=(10.4, 4.3))
+    refs = {"Jain": ("black", "--", "Jain et al. (2019)"), "Zhao": ("blue", "-.", "Zhao et al. (2008)"),
+            "Mosher": ("green", ":", "Robinson-Mosher et al. (2011)")}
+    runs = {N: cached("jain_rm", N)[0] for N in (128,)}          # the resolution of the references
+    fig, ax = plt.subplots(1, 2, figsize=(10.0, 4.2))
     for j, (comp, col) in enumerate((("ke", 1), ("se", 2))):
         for m, (c, ls, lab) in refs.items():
             r = ref(m, comp); ax[j].plot(r[0], r[1], color=c, ls=ls, lw=1.5, label=lab)
-        for N, ls, lw in ((64, ":", 1.4), (128, "--", 1.6), (256, "-", 2.0)):
-            h = runs[N]; ax[j].plot(h[:, 0], h[:, col], color="red", ls=ls, lw=lw, label=f"present, $N={N}$")
+        h = runs[128]; ax[j].plot(h[:, 0], h[:, col], color="red", ls="-", lw=2.0, label="present, $N=128$")
         ax[j].set_xlabel("time $t$"); ax[j].set_xlim(0, 1)
-    ax[0].set_ylabel("kinetic energy"); ax[0].set_ylim(0.010, 0.026); ax[0].set_title("(a) kinetic energy"); ax[0].legend(loc="upper right", fontsize=8.5)
+    ax[0].set_ylabel("kinetic energy"); ax[0].set_ylim(0.010, 0.026); ax[0].set_title("(a) kinetic energy"); ax[0].legend(loc="upper right", fontsize=10)
     ax[1].set_ylabel("strain energy"); ax[1].set_ylim(0, 0.011); ax[1].set_title("(b) strain energy")
     fig.tight_layout(); fig.savefig(sys.argv[1], dpi=300); print("saved", sys.argv[1])
     for m in refs:

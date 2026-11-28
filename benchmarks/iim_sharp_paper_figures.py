@@ -1,9 +1,7 @@
 """Figures of the sharp-interface paper (sharp results only).
 
-  conv_fields.png      disc in the TG vortex: successive-grid differences of the velocity (whole domain,
-                       bulk) and of the pressure (off the interface, bulk) against the grid spacing
-  conv_energy.png      the same runs: kinetic and strain energy histories on N = 32..256, and the
-                       successive differences of the energies at t = 0.6
+  conv.png             disc in the TG vortex: successive-grid differences of (a) the velocity and the
+                       pressure, (b) the kinetic and strain energy histories (time-L2), against dx
   static_sharp.png     exact static test (eigenstress ellipse): errors vs N, and the pressure on the
                        line through the centre at N = 64 with the exact pressure
   lid_centroid.png     lid-driven soft disc: centroid trajectory, sharp N = 128 and 192, against
@@ -18,6 +16,7 @@ from scipy import ndimage as ndi
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 CS = "red"
+FIG2, FIG1, LEG = (10.0, 4.2), (5.2, 4.2), 11      # standard sizes of two- and one-panel figures; legend font
 OD = lambda e: " ".join(f"{np.log2(e[i] / e[i + 1]):.2f}" for i in range(len(e) - 1))
 
 
@@ -34,24 +33,29 @@ def vortex():
 def fig_conv(out):
     import matplotlib.pyplot as plt
     NS, F, d = vortex(); h = 1.0 / np.array(NS[:-1])
-    fig, ax = plt.subplots(1, 2, figsize=(10.6, 4.3))
-    for a, items, ttl in ((ax[0], (("vel_L2", "o-", "whole domain"), ("vel_bulk", "s--", "bulk")), "(a) velocity"),
-                          (ax[1], (("p_off", "o-", "outside the cut cells"), ("p_bulk", "s--", "bulk")), "(b) pressure")):
-        for q, sty, nm in items:
-            a.loglog(h, d[q], sty, color=CS, mfc=("none" if "--" in sty else None), label=nm)
-        r = d[items[0][0]][0]; a.loglog(h, 1.4 * r * (h / h[0]) ** 2, "k:", lw=1, label="second order")
-        a.invert_xaxis(); a.set_xlabel(r"$\Delta x$ of the coarser grid"); a.set_title(ttl); a.legend(fontsize=9)
+    E = {}
+    for k, nm in ((1, "KE"), (2, "W")):          # time-L2 successive differences of the energy histories
+        e = []
+        for a in NS[:-1]:
+            A, B = F[a]["hist"], F[2 * a]["hist"]; e.append(np.sqrt(np.mean((A[:, k] - np.interp(A[:, 0], B[:, 0], B[:, k])) ** 2)))
+        E[nm] = np.array(e); print(f"  energy {nm} time-L2 " + " ".join(f"{x:.2e}" for x in e) + "  orders " + OD(E[nm]))
+    fig, ax = plt.subplots(1, 2, figsize=FIG2)
+    a = ax[0]
+    a.loglog(h, d["vel_L2"], "o-", color="blue", label="velocity, whole domain")
+    a.loglog(h, d["vel_bulk"], "o--", color="blue", mfc="none", label="velocity, bulk")
+    a.loglog(h, d["p_off"], "s-", color="red", label="pressure, outside cut cells")
+    a.loglog(h, d["p_bulk"], "s--", color="red", mfc="none", label="pressure, bulk")
+    a.loglog(h, 0.5 * d["vel_L2"][-1] * (h / h[-1]) ** 2, "k:", lw=1.2, label=r"$O(\Delta x^2)$")
+    a.set_title("(a) velocity and pressure")
+    a = ax[1]
+    a.loglog(h, E["KE"], "^-", color="green", label="kinetic energy")
+    a.loglog(h, E["W"], "v-", color="black", label="strain energy")
+    a.loglog(h, 0.5 * E["KE"][-1] * (h / h[-1]) ** 2, "k:", lw=1.2, label=r"$O(\Delta x^2)$")
+    a.set_title("(b) energies")
+    for a in ax:
+        a.set_xlabel(r"$\Delta x$ of the coarser grid"); a.legend(fontsize=LEG - 1.5)
     ax[0].set_ylabel(r"$\|f_N-f_{2N}\|$")
-    fig.tight_layout(); fig.savefig(os.path.join(out, "conv_fields.png"), dpi=200); plt.close(fig)
-    fig, ax = plt.subplots(1, 2, figsize=(10.6, 4.3)); sty = {32: ":", 64: "-.", 128: "--", 256: "-"}
-    for N in NS:
-        H = F[N]["hist"]
-        ax[0].plot(H[:, 0], H[:, 1], sty[N], color=CS, lw=1.0 + 0.3 * NS.index(N), label=f"$N={N}$")
-        ax[1].plot(H[:, 0], H[:, 2], sty[N], color=CS, lw=1.0 + 0.3 * NS.index(N), label=f"$N={N}$")
-    ax[0].set_ylabel("kinetic energy"); ax[1].set_ylabel("strain energy")
-    for a, t in zip(ax, ("(a) kinetic energy", "(b) strain energy")):
-        a.set_xlabel("time $t$"); a.set_title(t); a.legend(fontsize=9); a.set_xlim(0, 0.6)
-    fig.tight_layout(); fig.savefig(os.path.join(out, "conv_energy.png"), dpi=200); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(out, "conv.png"), dpi=200); plt.close(fig)
 
 
 def fig_static(out):
@@ -68,13 +72,21 @@ def fig_static(out):
         if N == 64:
             j = N // 2; line = ((np.arange(N) + 0.5) / N, (p - p[far].mean())[j, :]); ex = (np.arange(M) / M, (pr - pex[far].mean())[st // 2 + j * st, :])
     r = np.array(rows); print("static: u max", r[:, 1], OD(r[:, 1]), "| p near", r[:, 2], OD(r[:, 2]))
-    fig, ax = plt.subplots(1, 2, figsize=(10.6, 4.3)); h = 1.0 / r[:, 0]
-    ax[0].loglog(h, r[:, 1], "o-", color=CS, label="velocity"); ax[0].loglog(h, r[:, 2], "s--", color=CS, mfc="none", label="pressure, 1.5 cells from the interface")
-    ax[0].loglog(h, 0.6 * r[0, 1] * (h / h[0]) ** 2, "k:", lw=1, label="second order")
-    ax[0].invert_xaxis(); ax[0].set_xlabel(r"$\Delta x$"); ax[0].set_ylabel("maximum error"); ax[0].set_title("(a) errors"); ax[0].legend(fontsize=9)
-    ax[1].plot(*ex, "k-", lw=1.0, label="exact"); ax[1].plot(*line, "s", color=CS, ms=3.6, mfc="none", label="sharp interface, $N=64$")
-    ax[1].set_xlim(0.2, 0.8); ax[1].set_xlabel("$x$"); ax[1].set_ylabel("$p$ on the line through the centre"); ax[1].set_title("(b) pressure across the solid"); ax[1].legend(fontsize=9)
+    fig, ax = plt.subplots(1, 2, figsize=FIG2); h = 1.0 / r[:, 0]
+    ax[0].loglog(h, r[:, 1], "o-", color="blue", label="velocity"); ax[0].loglog(h, r[:, 2], "s-", color="red", label="pressure, 1.5 cells from $\\Gamma$")
+    ax[0].loglog(h, 0.6 * r[0, 1] * (h / h[0]) ** 2, "k:", lw=1.2, label=r"$O(\Delta x^2)$")
+    ax[0].set_xlabel(r"$\Delta x$"); ax[0].set_ylabel("maximum error"); ax[0].set_title("(a) errors"); ax[0].legend(fontsize=LEG - 1)
+    ax[1].plot(*ex, "k-", lw=1.2, label="exact"); ax[1].plot(*line, "s", color="red", ms=4, mfc="none", label="present, $N=64$")
+    ax[1].set_xlim(0.2, 0.8); ax[1].set_xlabel("$x$"); ax[1].set_ylabel("$p$ on the line through the centre"); ax[1].set_title("(b) pressure across the solid"); ax[1].legend(fontsize=LEG - 1)
     fig.tight_layout(); fig.savefig(os.path.join(out, "static_sharp.png"), dpi=200); plt.close(fig)
+
+
+def _thin(P, ds):
+    """Points of a dense curve P spaced at least ds apart along it (for markers)."""
+    keep = [0]
+    for i in range(1, len(P)):
+        if np.hypot(*(P[i] - P[keep[-1]])) >= ds: keep.append(i)
+    return P[keep]
 
 
 def fig_lid(out):
@@ -86,19 +98,22 @@ def fig_lid(out):
     jain = rd("Jain2019_fig17_jain128.csv", skiprows=1)[:, :2]
     R = {N: np.load(os.path.join(LO, f"sharp_N{N}_f4_t24_area.npy"))[:, 1:3] for N in (128, 192)}
     T = cKDTree(cq)
-    for N in R: print(f"  sharp {N}: to Casquero mean {T.query(R[N])[0].mean():.2e}")
-    print(f"  Jain 128 points: to Casquero mean {T.query(jain)[0].mean():.2e};  Sugiyama 1024: {T.query(s1024)[0].mean():.2e}")
-    fig, ax = plt.subplots(1, 2, figsize=(11.6, 5.4))
-    for a, lims in ((ax[0], None), (ax[1], ((0.45, 0.64), (0.63, 0.81)))):
-        a.plot(cq[:, 0], cq[:, 1], ".", color="k", ms=0.5); a.plot([], [], "-", color="k", lw=1, label=r"Casquero et al., $1024^2$")
-        a.plot(s1024[:, 0], s1024[:, 1], "o", mfc="none", mec="0.45", ms=4.5, label=r"Sugiyama et al., $1024^2$")
-        a.plot(jain[:, 0], jain[:, 1], "-", color="blue", lw=1.0, label=r"Jain et al., $128^2$")
-        a.plot(R[128][:, 0], R[128][:, 1], ":", color=CS, lw=1.5, label=r"present, $N=128$")
-        a.plot(R[192][:, 0], R[192][:, 1], "-", color=CS, lw=1.5, label=r"present, $N=192$")
+    for N in R: print(f"  present {N}: to Casquero mean {T.query(R[N])[0].mean():.2e}")
+    cq = cq[cKDTree(R[192]).query(cq)[0] < 4e-3]          # the part of the t <= 50 curve that t <= 24 covers
+    print(f"  Jain 128: {T.query(jain)[0].mean():.2e};  Sugiyama 1024: {T.query(s1024)[0].mean():.2e}")
+    fig, ax = plt.subplots(1, 2, figsize=FIG2)
+    for a, lims, ds in ((ax[0], None, 0.022), (ax[1], ((0.45, 0.64), (0.63, 0.81)), 0.009)):
+        a.plot(R[192][:, 0], R[192][:, 1], "-", color="red", lw=1.6, label=r"present, $N=192$", zorder=5)
+        a.plot(R[128][:, 0], R[128][:, 1], "--", color="red", lw=1.2, label=r"present, $N=128$", zorder=5)
+        c = _thin(cq, ds); a.plot(c[:, 0], c[:, 1], "s", mfc="none", mec="k", ms=4, mew=0.8, label=r"Casquero et al. (2018), $1024^2$")
+        a.plot(s1024[:, 0], s1024[:, 1], "o", mfc="none", mec="blue", ms=4.5, mew=0.8, label=r"Sugiyama et al. (2011), $1024^2$")
+        j = _thin(jain, ds); a.plot(j[:, 0], j[:, 1], "^", mfc="none", mec="green", ms=4, mew=0.8, label=r"Jain et al. (2019), $128^2$")
         a.set_aspect("equal"); a.set_xlabel("centroid $x$"); a.set_ylabel("centroid $y$")
         if lims: a.set_xlim(*lims[0]); a.set_ylim(*lims[1])
-    ax[0].set_title(r"(a) centroid trajectory, $0\le t\le24$"); ax[1].set_title("(b) inner turns"); ax[1].legend(fontsize=9, loc="lower left")
-    fig.tight_layout(); fig.savefig(os.path.join(out, "lid_centroid.png"), dpi=200); plt.close(fig)
+    ax[0].set_title(r"(a) centroid trajectory, $0\le t\le24$"); ax[1].set_title("(b) inner turns")
+    h, l = ax[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=3, fontsize=LEG - 1, frameon=False)
+    fig.tight_layout(rect=(0, 0.12, 1, 1)); fig.savefig(os.path.join(out, "lid_centroid.png"), dpi=200); plt.close(fig)
 
 
 def fig_snaps(out):

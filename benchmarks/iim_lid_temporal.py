@@ -18,9 +18,9 @@ if __name__ == "__main__":
     import matplotlib; matplotlib.use("Agg")
     from _plotstyle import apply as _s; _s()
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(5.4, 4.2)); f = np.array(fs[:-1])
+    fig, ax = plt.subplots(figsize=(5.2, 4.2)); f = np.array(fs[:-1])
     ax.loglog(f, d, "o-", color="red", label="$N=96$")
     ax.loglog(f, d[-1] * f / f[-1], "k--", lw=1, label=r"$O(\Delta t)$")
     ax.loglog(f, d[-1] * (f / f[-1]) ** 2, "k:", lw=1, label=r"$O(\Delta t^2)$")
     ax.set_xlabel(r"$\Delta t$ / explicit step"); ax.set_ylabel(r"max $|\mathbf{x}_c(\Delta t)-\mathbf{x}_c(\Delta t/2)|$")
-    ax.legend(); fig.tight_layout(); fig.savefig(sys.argv[1], dpi=200); print("saved", sys.argv[1])
+    ax.legend(fontsize=10); fig.tight_layout(); fig.savefig(sys.argv[1], dpi=200); print("saved", sys.argv[1])
