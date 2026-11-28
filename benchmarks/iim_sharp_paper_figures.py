@@ -101,19 +101,21 @@ def fig_lid(out):
     for N in R: print(f"  present {N}: to Casquero mean {T.query(R[N])[0].mean():.2e}")
     cq = cq[cKDTree(R[192]).query(cq)[0] < 4e-3]          # the part of the t <= 50 curve that t <= 24 covers
     print(f"  Jain 128: {T.query(jain)[0].mean():.2e};  Sugiyama 1024: {T.query(s1024)[0].mean():.2e}")
+    tr = np.load(os.path.join(LO, "sharp_N128_f4_t24_area.npy")); tt, P = tr[:, 0], tr[:, 1:3]
+    order = lambda Q: Q[np.argsort(tt[cKDTree(P).query(Q)[1]], kind="stable")]   # order a curve along our trajectory
+    cqo, s1o, jo = order(cq), order(s1024), order(jain)
     fig, ax = plt.subplots(1, 2, figsize=FIG2)
-    for a, lims, ds in ((ax[0], None, 0.022), (ax[1], ((0.45, 0.64), (0.63, 0.81)), 0.009)):
-        a.plot(R[192][:, 0], R[192][:, 1], "-", color="red", lw=1.6, label=r"present, $N=192$", zorder=5)
-        a.plot(R[128][:, 0], R[128][:, 1], "--", color="red", lw=1.2, label=r"present, $N=128$", zorder=5)
-        c = _thin(cq, ds); a.plot(c[:, 0], c[:, 1], "s", mfc="none", mec="k", ms=4, mew=0.8, label=r"Casquero et al. (2018), $1024^2$")
-        a.plot(s1024[:, 0], s1024[:, 1], "o", mfc="none", mec="blue", ms=4.5, mew=0.8, label=r"Sugiyama et al. (2011), $1024^2$")
-        j = _thin(jain, ds); a.plot(j[:, 0], j[:, 1], "^", mfc="none", mec="green", ms=4, mew=0.8, label=r"Jain et al. (2019), $128^2$")
+    for a, lims in ((ax[0], None), (ax[1], ((0.45, 0.64), (0.63, 0.81)))):
+        a.plot(P[:, 0], P[:, 1], "-", color="red", lw=2.4, label=r"present, $N=128$")      # under the references
+        a.plot(cqo[:, 0], cqo[:, 1], "--", color="black", lw=1.2, label=r"Casquero et al. (2018), $1024^2$")
+        a.plot(s1o[:, 0], s1o[:, 1], "-.", color="blue", lw=1.3, label=r"Sugiyama et al. (2011), $1024^2$")
+        a.plot(jo[:, 0], jo[:, 1], ":", color="green", lw=1.6, label=r"Jain et al. (2019), $128^2$")
         a.set_aspect("equal"); a.set_xlabel("centroid $x$"); a.set_ylabel("centroid $y$")
         if lims: a.set_xlim(*lims[0]); a.set_ylim(*lims[1])
     ax[0].set_title(r"(a) centroid trajectory, $0\le t\le24$"); ax[1].set_title("(b) inner turns")
     h, l = ax[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=3, fontsize=LEG - 1, frameon=False)
-    fig.tight_layout(rect=(0, 0.12, 1, 1)); fig.savefig(os.path.join(out, "lid_centroid.png"), dpi=200); plt.close(fig)
+    fig.legend(h, l, loc="lower center", ncol=4, fontsize=LEG - 1, frameon=False, handlelength=2.6)
+    fig.tight_layout(rect=(0, 0.08, 1, 1)); fig.savefig(os.path.join(out, "lid_centroid.png"), dpi=200); plt.close(fig)
 
 
 def fig_snaps(out):
@@ -135,7 +137,6 @@ def fig_snaps(out):
         ax.set_title(rf"$t={s['t']:.2f}$", fontsize=12)
         for spn in ax.spines.values(): spn.set_edgecolor("0.6")
     axes[-1].axis("off")
-    cb = fig.colorbar(sm.lines, ax=axes[-1], fraction=0.5, shrink=0.8, location="left"); cb.set_label(r"$|\mathbf{u}|$")
     fig.subplots_adjust(left=0.005, right=0.995, top=0.94, bottom=0.02, wspace=0.06, hspace=0.12)
     fig.savefig(os.path.join(out, "lid_snapshots.png"), dpi=200, bbox_inches="tight"); plt.close(fig)
 
