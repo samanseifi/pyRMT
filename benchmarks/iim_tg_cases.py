@@ -153,7 +153,9 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf"):
         Ixx = (wa * (Xc - mx) ** 2).sum(); Iyy = (wa * (Yc - my) ** 2).sum(); Ixy = (wa * (Xc - mx) * (Yc - my)).sum()
         l1 = 0.5 * (Ixx + Iyy) + np.sqrt(0.25 * (Ixx - Iyy) ** 2 + Ixy ** 2); l2 = Ixx + Iyy - l1
         Dt = (np.sqrt(l1) - np.sqrt(l2)) / (np.sqrt(l1) + np.sqrt(l2))          # the second moments
-        hist.append(((n + 1) * dt, KE, W, area, Dt))
+        G11, G12, G21, G22 = cell_velocity_gradient(u, v, h, h)               # viscous dissipation rate
+        disr = mu_f * np.sum(G11 ** 2 + G12 ** 2 + G21 ** 2 + G22 ** 2) * h * h # mu int |grad u|^2 (div-free)
+        hist.append(((n + 1) * dt, KE, W, area, Dt, disr))
         if (n + 1) in snap_steps:
             snaps[snap_steps[n + 1]] = dict(phi=phi.copy(), uc=uc.copy(), vc=vc.copy(), X1=X1.copy(), X2=X2.copy())
     return np.array(hist), snaps

@@ -120,3 +120,9 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   be coupled implicitly. Route: augmented IIM (Li & Ito) -- unknown kink along the interface solved
   by GMRES, each iteration one direct transform solve. Code kept behind eta_s (experimental);
   eta_s = mu_f reproduces the reference runs bit for bit.
+
+- 2026-11-29, #3a energy budget (Jain disc, jain_rm, dissipation mu int|grad u|^2 now in the history):
+  KE + W + accumulated dissipation within 1.3% of E0 over t <= 1 on N = 128, 256 (37-39% dissipated);
+  residual negative (numerical dissipation), halving with dx during the first oscillation
+  (-0.31% / -0.17% at t = 0.1), ~1% later; N = 64 +15% is the cut-cell dissipation measurement.
+  Added to the Jain section. RESOLVED.
