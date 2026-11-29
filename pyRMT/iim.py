@@ -250,6 +250,49 @@ def laplacian_freeslip(x, dx, dy, ax):
     return out
 
 
+def _channel_eigs(Nx, Ny, dx, dy):
+    """Eigenvalues for the channel (periodic in x, walls in y) on the three grids:
+    x: periodic FFT, -4 sin^2(pi k/Nx)/dx^2;
+    y: cell-centred Dirichlet (u, DST-II) -(2-2cos(pi m/Ny))/dy^2, m = 1..Ny;
+       face Dirichlet (v interior faces, DST-I) -(2-2cos(pi m/Ny))/dy^2, m = 1..Ny-1;
+       cell-centred Neumann (p, DCT-II) -(2-2cos(pi m/Ny))/dy^2, m = 0..Ny-1."""
+    kx = -4.0 * np.sin(np.pi * np.fft.fftfreq(Nx) * Nx / Nx) ** 2 / dx ** 2
+    ly_u = -(2.0 - 2.0 * np.cos(np.pi * np.arange(1, Ny + 1) / Ny)) / dy ** 2
+    ly_v = -(2.0 - 2.0 * np.cos(np.pi * np.arange(1, Ny) / Ny)) / dy ** 2
+    ly_p = -(2.0 - 2.0 * np.cos(np.pi * np.arange(Ny) / Ny)) / dy ** 2
+    return kx, ly_u, ly_v, ly_p
+
+
+def channel_helm_u(r, coef, dx, dy, U_top=0.0, U_bot=0.0):
+    """(I - coef Lap) u = r for the x-velocity of the channel: periodic in x, cell-centred in y with
+    no-slip walls moving at U_bot (y = 0) and U_top (y = Ly) (Dirichlet through the ghost value
+    2U - u, which puts 2 coef U / dy^2 on the wall rows of the right-hand side)."""
+    from scipy.fft import fft, ifft, dst, idst
+    Ny, Nx = r.shape; kx, ly, _, _ = _channel_eigs(Nx, Ny, dx, dy)
+    q = r.astype(float).copy(); q[-1, :] += coef * 2.0 * U_top / dy ** 2; q[0, :] += coef * 2.0 * U_bot / dy ** 2
+    qh = dst(fft(q, axis=1), type=2, axis=0, norm="ortho") / (1.0 - coef * (kx[None, :] + ly[:, None]))
+    return np.real(ifft(idst(qh, type=2, axis=0, norm="ortho"), axis=1))
+
+
+def channel_helm_v(r, coef, dx, dy):
+    """(I - coef Lap) v = r for the y-velocity of the channel, (Ny, Nx) layout with the wall face at
+    row 0 (v = 0 there and at y = Ly): periodic in x, DST-I over the interior faces in y."""
+    from scipy.fft import fft, ifft, dst, idst
+    Ny, Nx = r.shape; kx, _, ly, _ = _channel_eigs(Nx, Ny, dx, dy)
+    qh = dst(fft(r[1:, :].astype(float), axis=1), type=1, axis=0, norm="ortho") / (1.0 - coef * (kx[None, :] + ly[:, None]))
+    out = np.zeros_like(r, dtype=float); out[1:, :] = np.real(ifft(idst(qh, type=1, axis=0, norm="ortho"), axis=1))
+    return out
+
+
+def channel_poisson(r, dx, dy):
+    """Lap p = r for the channel pressure: periodic in x, homogeneous Neumann in y (mean removed)."""
+    from scipy.fft import fft, ifft, dct, idct
+    Ny, Nx = r.shape; kx, _, _, ly = _channel_eigs(Nx, Ny, dx, dy)
+    lam = kx[None, :] + ly[:, None]; lam[0, 0] = 1.0
+    ph = dct(fft(r - r.mean(), axis=1), type=2, axis=0, norm="ortho") / lam; ph[0, 0] = 0.0
+    return np.real(ifft(idct(ph, type=2, axis=0, norm="ortho"), axis=1))
+
+
 def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None, f_v=None,
                    conserve=True, J2=None, G_old=None, bc="periodic", U_lid=0.0):
     """One semi-implicit step with sharp interface jumps (periodic MAC grid, constant nu, rho).
@@ -291,6 +334,11 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
         def helm_v(r):
             out = np.zeros_like(r); out[1:, :] = _dst_solve_v(r[1:, :], dt * nu, dx, dy); return out
         pois = lambda r: solve_poisson_neumann(r - r.mean(), peig)
+    elif bc == "channel":
+        # periodic in x, no-slip walls in y moving at +U_lid (top) and -U_lid (bottom): plane shear
+        helm_u = lambda r: channel_helm_u(r, dt * nu, dx, dy, U_top=U_lid, U_bot=-U_lid)
+        helm_v = lambda r: channel_helm_v(r, dt * nu, dx, dy)
+        pois = lambda r: channel_poisson(r, dx, dy)
     else:
         helm_u = lambda r: _helm_freeslip(r, dt * nu, dx, dy, 1)
         helm_v = lambda r: _helm_freeslip(r, dt * nu, dx, dy, 0)
@@ -349,7 +397,9 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
     p = pois((rho / dt) * div + corr)
     Gx = (p - np.roll(p, 1, 1)) / dx - gxj
     Gy = (p - np.roll(p, 1, 0)) / dy - gyj
-    if bc != "periodic":                                          # no correction of the wall faces
+    if bc == "channel":                                           # walls in y only
+        Gy[0, :] = 0.0
+    elif bc != "periodic":                                        # no correction of the wall faces
         Gx[:, 0] = 0.0; Gy[0, :] = 0.0
     un = us - (dt / rho) * Gx
     vn = vs - (dt / rho) * Gy

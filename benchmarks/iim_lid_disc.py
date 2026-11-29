@@ -104,9 +104,12 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0, snap_times=None):
         Jc = 1.0 / np.where(np.abs(g11 * g22 - g12 * g21) > 1e-12, g11 * g22 - g12 * g21, 1e-12)
         mi = phi < -2 * h
         wa = 1.0 - smoothed_heaviside(phi, 1.5 * h); ins = phi <= 0
+        from pyRMT import refconf as RC
+        bw = RC.finger(p11, p12, p22, X1, X2, h)                              # stored elastic energy
+        Wel = 0.5 * G * np.sum(w * RC.energy_density(*bw, w > 0)) * h * h       # (G/2)(tr b - 2 - ln det b)
         traj.append(((k + 1) * dt, (w * Xc).sum() / w.sum(), (w * Yc).sum() / w.sum(),
                      Jc[mi].min() if mi.any() else 1.0, Jc[mi].max() if mi.any() else 1.0,
-                     wa.sum() * h * h, Xc[ins].mean(), Yc[ins].mean()))
+                     wa.sum() * h * h, Xc[ins].mean(), Yc[ins].mean(), Wel))
         if sq and (k + 1) * dt >= sq[0] - 0.5 * dt:
             snaps.append(dict(t=(k + 1) * dt, phi=phi.copy(), uc=0.5 * (u[:, :-1] + u[:, 1:]), vc=0.5 * (v[:-1, :] + v[1:, :]),
                               X1=X1.copy(), X2=X2.copy(), Xc=Xc, Yc=Yc)); sq.pop(0)

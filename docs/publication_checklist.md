@@ -126,3 +126,10 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   residual negative (numerical dissipation), halving with dx during the first oscillation
   (-0.31% / -0.17% at t = 0.1), ~1% later; N = 64 +15% is the cut-cell dissipation measurement.
   Added to the Jain section. RESOLVED.
+
+- 2026-11-29, #3b/#3c set-up. Casquero Fig. 2(d) elastic energy (256/512 agree; peak 0.00742 at t=4.8)
+  and Fig. 5(a) ring inclination (512/1024 agree; min 7.3 deg at t=0.049, steady 10.0 deg) extracted.
+  Lid driver records the elastic energy; runs to t=50 at N=128, 192 in progress. Channel solvers
+  (periodic x, moving no-slip walls y; residuals <= 4e-13) and benchmarks/iim_ring_shear.py: 32 rows
+  lose the ring (1 cell from the wall); 64 rows match Casquero's early transient (31.7 vs 31.5 deg at
+  t=0.01). Cost: explicit elastic step (c_s = 4.5): 64 rows to t=0.15 ~3.5 h, 96 rows ~11 h (queued).
