@@ -34,6 +34,7 @@ from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, seco
 P = dict(R=0.15, x0=0.5, y0=0.7, mu_f=0.01, U0=0.3, G=0.1, rho=1.0)
 OUT = os.path.join(ROOT, "outputs", "iim_vortex")
 NL, SCHEME = 5, "semilagrangian_cubic"
+P1_TRACTION, P1_LAPCORR, P1_PICARD = True, True, 4          # diagnostics switches of the viscosity-contrast terms
 
 
 def _extend(fields, keep, h):
@@ -116,40 +117,47 @@ def run_sharp(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=False
             b11, b12, b22 = sym_exp(p11, p12, p22); tr = 0.5 * (b11 + b22)
             near = phi < (NL - 1) * h
             S1 = np.where(near, G * (b11 - tr), 0.0); S2 = np.where(near, G * b12, 0.0); S3 = np.where(near, G * (b22 - tr), 0.0)
-        fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
-        dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
-        dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
-        mu0, Se = mu_f, (S1, S2, S3)
-        if eta_s is not None and eta_s != mu_f:
-            # viscosity contrast: implicit mu0 = max(mu_f, eta_s) (constant coefficient), remainders
-            # (eta_s - mu0) on the solid side and (mu_f - mu0) on the fluid side explicit. Their
-            # interface traction enters the jumps through sigma_eff = sigma_s + 2(eta_s-mu0) D^- -
-            # 2(mu_f-mu0) D^+, with D^-+ one-sided (extended from cells whose stencil stays on that side).
-            mu0 = max(mu_f, eta_s); ins = phi <= 0
-            L11, L12, L21, L22 = cell_velocity_gradient(u, v, h, h)
-            D = [L11, 0.5 * (L12 + L21), L22]
-            Ds = _extend(D, _nb(ins, True), h); Df = _extend(D, _nb(~ins, True), h)
-            near = np.abs(phi) < (NL - 1) * h
-            E = [np.where(near, 2 * (eta_s - mu0) * a - 2 * (mu_f - mu0) * b, 0.0) for a, b in zip(Ds, Df)]
-            Se = (S1 + E[0], S2 + E[1], S3 + E[2])
-            dsx = dsx + np.gradient(E[0], h, axis=1) + np.gradient(E[1], h, axis=0)
-            dsy = dsy + np.gradient(E[1], h, axis=1) + np.gradient(E[2], h, axis=0)
-        Jm = traction_jumps(phi, *Se, mu0)
-        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=mu0, h=h)
-        if mu0 != mu_f or (eta_s is not None and eta_s != mu_f):
-            from pyRMT.iim import laplacian_freeslip, laplacian_jump_correction, _to_u, _to_v
-            pu, pv = _to_u(phi), _to_v(phi)
-            lu = laplacian_freeslip(u[:, :-1], h, h, 1) + laplacian_jump_correction(pu, _to_u(Jm["ux"]), _to_u(Jm["uy"]), h, h, _to_u(J2["uxx"]), _to_u(J2["uyy"]))
-            lv = laplacian_freeslip(v[:-1, :], h, h, 0) + laplacian_jump_correction(pv, _to_v(Jm["vx"]), _to_v(Jm["vy"]), h, h, _to_v(J2["vxx"]), _to_v(J2["vyy"]))
-            fb = (fb[0] + np.where(pu <= 0, eta_s - mu0, mu_f - mu0) * lu, fb[1] + np.where(pv <= 0, eta_s - mu0, mu_f - mu0) * lv)
-        nu0 = mu0 / rho
+        fb0 = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
+        dsx0 = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
+        dsy0 = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
+        contrast = eta_s is not None and eta_s != mu_f
+        mu0 = max(mu_f, eta_s) if contrast else mu_f; nu0 = mu0 / rho
         ua, va = momentum_predictor_freeslip(u, v, 0.0, h, h, dt)             # explicit advection only
-        if n == 0:          # initialise the stored pressure gradient
-            for _ in range(3):
-                _, _, _, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu0, rho, None, eig, phi, Jm,
-                                             f_u=fb[0], f_v=fb[1], J2=J2, G_old=Gp, bc="freeslip")
-        un, vn, p, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu0, rho, None, eig, phi, Jm,
-                                       f_u=fb[0], f_v=fb[1], J2=J2, G_old=Gp, bc="freeslip")
+        uk, vk = u, v                                  # velocity whose strain rate enters the jumps
+        Gp_in = Gp
+        for it in range(P1_PICARD if contrast else 1):
+            fb, dsx, dsy, Se = fb0, dsx0, dsy0, (S1, S2, S3)
+            if contrast:
+                # viscosity contrast: exact traction balance -[p]n + 2 mu_f D+ n - 2 eta_s D- n = sigma_s n,
+                # written with the strain rate of the LESS viscous side and divided by the larger
+                # viscosity mu0 (lag gain |eta_s - mu_f| / mu0 < 1), converged by Picard iterations
+                # within the step; bulk viscous force mu0 Lap u implicit + (mu - mu0) Lap u explicit.
+                ins = phi <= 0
+                L11, L12, L21, L22 = cell_velocity_gradient(uk, vk, h, h)
+                Dl = [L11, 0.5 * (L12 + L21), L22]
+                Ds = _extend(Dl, _nb(ins, True), h); Df = _extend(Dl, _nb(~ins, True), h)
+                near = np.abs(phi) < (NL - 1) * h
+                E = [np.where(near, 2 * (eta_s - mu0) * a_ - 2 * (mu_f - mu0) * b_, 0.0) for a_, b_ in zip(Ds, Df)]
+                if P1_TRACTION:
+                    Se = (S1 + E[0], S2 + E[1], S3 + E[2])
+                    dsx = dsx0 + np.gradient(E[0], h, axis=1) + np.gradient(E[1], h, axis=0)
+                    dsy = dsy0 + np.gradient(E[1], h, axis=1) + np.gradient(E[2], h, axis=0)
+            Jm = traction_jumps(phi, *Se, mu0)
+            J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=mu0, h=h)
+            if contrast:
+                from pyRMT.iim import laplacian_freeslip, laplacian_jump_correction, _to_u, _to_v
+                pu, pv = _to_u(phi), _to_v(phi); cf = 1.0 if P1_LAPCORR else 0.0
+                lu = laplacian_freeslip(uk[:, :-1], h, h, 1) + cf * laplacian_jump_correction(pu, _to_u(Jm["ux"]), _to_u(Jm["uy"]), h, h, _to_u(J2["uxx"]), _to_u(J2["uyy"]))
+                lv = laplacian_freeslip(vk[:-1, :], h, h, 0) + cf * laplacian_jump_correction(pv, _to_v(Jm["vx"]), _to_v(Jm["vy"]), h, h, _to_v(J2["vxx"]), _to_v(J2["vyy"]))
+                fb = (fb0[0] + np.where(pu <= 0, eta_s - mu0, mu_f - mu0) * lu, fb0[1] + np.where(pv <= 0, eta_s - mu0, mu_f - mu0) * lv)
+            if n == 0 and it == 0:          # initialise the stored pressure gradient
+                for _ in range(3):
+                    _, _, _, Gp_in = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu0, rho, None, eig, phi, Jm,
+                                                    f_u=fb[0], f_v=fb[1], J2=J2, G_old=Gp_in, bc="freeslip")
+            un, vn, p, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu0, rho, None, eig, phi, Jm,
+                                           f_u=fb[0], f_v=fb[1], J2=J2, G_old=Gp_in, bc="freeslip")
+            if contrast:
+                uk = u.copy(); vk = v.copy(); uk[:, :-1] = un; vk[:-1, :] = vn
         u[:, :-1] = un; v[:-1, :] = vn
         if not np.all(np.isfinite(un)):
             raise FloatingPointError(f"sharp run diverged at step {n}")

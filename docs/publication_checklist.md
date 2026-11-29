@@ -39,7 +39,7 @@ evidence (script, numbers, commit) that closes it.
 
 | # | item | status |
 |---|---|---|
-| P1 | Viscosity contrast (solid viscosity eta_s != mu_f), keeping the direct solves | implemented; eta_s = 10 mu_f stable at N = 32, 64 but diverges at N = 128, 256 (explicit interface-traction lag); open |
+| P1 | Viscosity contrast (solid viscosity eta_s != mu_f), keeping the direct solves | open: lagged coupling unstable on fine grids; needs the augmented IIM (implicit kink via interface GMRES + FFT solves) |
 | P2 | Density contrast (rho_s != rho_f), keeping the direct solves | design below; after P1 |
 
 Design P1 (viscosity). Write the stress on each side as 2 mu0 D + sigma_extra, with mu0 = max(mu_f, eta_s)
@@ -110,3 +110,13 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   5.4e-4 / 3.3e-4); area -0.06%, J [0.92,1.06]. Vortex N=32-512 (gform): KE time-L2 orders 2.0/2.1/2.1;
   velocity 1.8/1.4/1.5, pressure off cut cells 3.3/1.8/0.9 (finest pair at the dt~dx time floor).
   tau=0.25 N=32-128: velocity 1.9, bulk 2.3, pressure bulk 2.9, KE 2.1. Temporal N=96: 1.3/1.0/1.0.
+
+- 2026-11-29, P1 diagnosis (eta_s = 10 mu_f, vortex case): without the interface traction of the
+  viscosity jump the run is stable (but inconsistent); with it, any lagged form fails on fine grids.
+  Exact jump written with the solid strain and divided by mu_f: lag gain (eta_s-mu_f)/mu_f = 9,
+  diverges on all grids. Written with the fluid strain and divided by mu0 = eta_s: gain 0.9, stable at
+  N = 32, 64, diverges at N = 128 (step 229); Picard sub-iterations (4) diverge sooner (step 37), i.e.
+  the fixed point is not contractive for grid-scale interface modes. Conclusion: the viscosity jump must
+  be coupled implicitly. Route: augmented IIM (Li & Ito) -- unknown kink along the interface solved
+  by GMRES, each iteration one direct transform solve. Code kept behind eta_s (experimental);
+  eta_s = mu_f reproduces the reference runs bit for bit.
