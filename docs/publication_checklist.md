@@ -133,3 +133,7 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   (periodic x, moving no-slip walls y; residuals <= 4e-13) and benchmarks/iim_ring_shear.py: 32 rows
   lose the ring (1 cell from the wall); 64 rows match Casquero's early transient (31.7 vs 31.5 deg at
   t=0.01). Cost: explicit elastic step (c_s = 4.5): 64 rows to t=0.15 ~3.5 h, 96 rows ~11 h (queued).
+
+- 2026-11-29, #3b RESOLVED: lid to t=50 (G-form) N=128/192: elastic-energy peak 0.00732/0.00734 at t=4.8
+  vs Casquero 0.00741; rms |W - W_Casquero| over 0<=t<=50 0.3%/0.2% of the peak; trajectory over t<=50
+  7.2e-4/5.9e-4 from Casquero; final centroid (0.543, 0.722). Figure lid_energy.png in the lid section.

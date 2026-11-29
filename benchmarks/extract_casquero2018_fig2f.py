@@ -58,7 +58,8 @@ def extract_fig2d(pdf):
             pts = (it[1], it[2]) if it[0] == "l" else (it[1], it[4]) if it[0] == "c" else ()
             out[cols[col]] += [(T(q.x), E(q.y)) for q in pts]
     for k, v in out.items():
-        a = np.array(v); a = a[np.argsort(a[:, 0], kind="stable")]
+        a = np.array(v); a = a[~((a[:, 0] > 8.0) & (a[:, 1] > 0.005))]       # drop the legend samples
+        a = a[np.argsort(a[:, 0], kind="stable")]
         fn = os.path.join(ROOT, "data", f"Casquero2018_fig2d_energy{k}.csv")
         np.savetxt(fn, a, delimiter=",", header="t,E", comments="", fmt="%.6f"); print(fn, len(a), "E max %.5f at t=%.2f" % (a[:, 1].max(), a[a[:, 1].argmax(), 0]))
 

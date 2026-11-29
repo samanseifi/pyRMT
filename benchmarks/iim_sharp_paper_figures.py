@@ -144,7 +144,28 @@ def fig_snaps(out):
 if __name__ == "__main__":
     import matplotlib; matplotlib.use("Agg")
     from _plotstyle import apply as _s; _s()
-    out = sys.argv[1]; which = sys.argv[2:] or ["conv", "static", "lid", "snaps"]
+    out = sys.argv[1]; which = [w for w in (sys.argv[2:] or ["conv", "static", "lid", "snaps"]) if w != "lid_energy"]
     for w in which:
         print(w); {"conv": fig_conv, "static": fig_static, "lid": fig_lid, "snaps": fig_snaps}[w](out)
     print("saved", out)
+
+
+def fig_lid_energy(out):
+    """Elastic energy of the lid-driven disc to t = 50 against Casquero et al. (2018), Fig. 2(d)."""
+    import matplotlib.pyplot as plt
+    from iim_lid_disc import OUT as LO
+    E = np.loadtxt(os.path.join(ROOT, "data", "Casquero2018_fig2d_energy256.csv"), delimiter=",", skiprows=1)
+    fig, ax = plt.subplots(figsize=(10.0, 3.8))
+    for N, ls, lw in ((128, "--", 1.4), (192, "-", 1.8)):
+        a = np.load(os.path.join(LO, f"sharp_N{N}_f4_t50_gform.npy"))
+        ax.plot(a[:, 0], a[:, 8], ls, color="red", lw=lw, label=f"present, $N={N}$", zorder=3)
+    ax.plot(E[::12, 0], E[::12, 1], ":", color="black", lw=1.6, label="Casquero et al. (2018), $256^2$", zorder=4)
+    ax.set_xlabel("time $t$"); ax.set_ylabel("elastic energy"); ax.set_xlim(0, 50); ax.set_ylim(0, 0.008)
+    ax.legend(fontsize=LEG - 1)
+    fig.tight_layout(); fig.savefig(os.path.join(out, "lid_energy.png"), dpi=200); plt.close(fig)
+
+
+if __name__ == "__main__" and "lid_energy" in sys.argv:
+    import matplotlib; matplotlib.use("Agg")
+    from _plotstyle import apply as _s2; _s2()
+    fig_lid_energy(sys.argv[1]); print("saved lid_energy")
