@@ -128,21 +128,28 @@ def divergence_jump_correction_per(pu, gux, pv, gvy, dx, dy, guxx=None, gvyy=Non
     for p, g, g2, h, ax in ((pu, gux, guxx, dx, 1), (pv, gvy, gvyy, dy, 0)):
         a = p; b = np.roll(p, -1, ax)                       # the two faces of each cell
         ga = g; gb = np.roll(g, -1, ax)
-        cr = (a <= 0) != (b <= 0)
         if walls[0 if ax == 1 else 1]:
-            # walled direction: the face slot 0 stands for both walls (periodic storage), so the first
-            # and last cells see a "crossing" with the opposite wall; there is none
+            # walled direction: slot 0 holds the first wall face (already extrapolated by the caller);
+            # the far wall face of the last cell is not stored -- extrapolate it from the last two faces
+            # instead of wrapping around to the first wall
+            b = b.copy(); gb = gb.copy()
             if ax == 1:
-                cr[:, 0] = False; cr[:, -1] = False
+                b[:, -1] = 2 * p[:, -1] - p[:, -2]; gb[:, -1] = g[:, -1]
             else:
-                cr[0, :] = False; cr[-1, :] = False
+                b[-1, :] = 2 * p[-1, :] - p[-2, :]; gb[-1, :] = g[-1, :]
+        cr = (a <= 0) != (b <= 0)
         th = np.where(cr, a / np.where(cr, a - b, 1.0), 0.0)
         sgn = np.where(a <= 0, 1.0, -1.0)                    # right-minus-left orientation
         gc = np.where(cr, sgn * ((1 - th) * ga + th * gb), 0.0)
         right = (th < 0.5) if phi_c is None else ((phi_c <= 0) != (a <= 0))   # centre beyond the crossing
         lo = -gc * (1 - th); hi = gc * th
         if g2 is not None:
-            g2c = np.where(cr, sgn * ((1 - th) * g2 + th * np.roll(g2, -1, ax)), 0.0)
+            g2b = np.roll(g2, -1, ax)
+            if walls[0 if ax == 1 else 1]:
+                g2b = g2b.copy()
+                if ax == 1: g2b[:, -1] = g2[:, -1]
+                else: g2b[-1, :] = g2[-1, :]
+            g2c = np.where(cr, sgn * ((1 - th) * g2 + th * g2b), 0.0)
             lo = lo - 0.5 * g2c * (1 - th) ** 2 * h; hi = hi - 0.5 * g2c * th ** 2 * h
         C += np.where(cr, np.where(right, hi, lo), 0.0)
     return C
@@ -165,7 +172,9 @@ def project_per_with_jumps(u_star, v_star, dx, dy, eig, div_corr):
 
 PN_BULK = True           # bulk-force term -div(sigma_s).n in the jump of the normal pressure gradient
 DIV_SECOND = False       # second-derivative jumps in the cut-cell divergence correction (no measurable gain)
-DIV_CENTRE_SIDE = True   # side of a cut cell's centre from phi at the centre, same for x and y
+DIV_CENTRE_SIDE = True
+NEAR_WALL_ROWS = 3
+NEAR_WALL_OFF = set()      # diagnostics: corrections to switch off within 3 rows of a y-wall   # side of a cut cell's centre from phi at the centre, same for x and y
 
 
 def _to_u(f):   # cell centres -> periodic x-faces (face i left of cell i)
@@ -383,6 +392,10 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
     Cv = laplacian_jump_correction(pv, tov(J["vx"]), tov(J["vy"]), dx, dy,
                                    gxx=tov(k2["vxx"]) if k2 else None, gyy=tov(k2["vyy"]) if k2 else None,
                                    w=(dt / rho) * tov(k2["py"]) if (k2 and not inc) else None)
+    _nw = np.zeros(phi_c.shape, bool); _nw[:NEAR_WALL_ROWS, :] = True; _nw[-NEAR_WALL_ROWS:, :] = True
+    if "Cu" in NEAR_WALL_OFF: Cu = np.where(_nw, 0.0, Cu)
+    if "Cv" in NEAR_WALL_OFF: Cv = np.where(_nw, 0.0, Cv)
+    if "f" in NEAR_WALL_OFF and f_u is not None: f_u = np.where(_nw, 0.0, f_u); f_v = np.where(_nw, 0.0, f_v)
     ru = u + dt * nu * Cu + (dt * f_u / rho if f_u is not None else 0.0)
     rv = v + dt * nu * Cv + (dt * f_v / rho if f_v is not None else 0.0)
     # p solves div(grad_c p) = (rho/dt) div_c(u*), with the corrected face gradient
@@ -393,6 +406,12 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
         gxj[:, 0] = 0.0
     if wy:
         gyj[0, :] = 0.0
+    if "pj" in NEAR_WALL_OFF: gxj = np.where(_nw, 0.0, gxj); gyj = np.where(_nw, 0.0, gyj)
+    if "pj1" in NEAR_WALL_OFF:      # keep [p], drop the first-order (gradient-jump) part near the walls
+        c0x, c0y = _pressure_face_jumps_per(phi_c, J["jp"], None, dx)
+        if wx: c0x[:, 0] = 0.0
+        if wy: c0y[0, :] = 0.0
+        gxj = np.where(_nw, c0x / dx, gxj); gyj = np.where(_nw, c0y / dy, gyj)
     if conserve:
         # The interface corrections do not sum to exactly zero net force on the discrete grid,
         # which makes the body and the periodic flow drift (a grid-dependent spurious momentum).
@@ -416,6 +435,7 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
                                         gvyy=tov(k2["vyy"]) if (k2 and DIV_SECOND) else None,
                                         phi_c=phi_c if DIV_CENTRE_SIDE else None, walls=(wx, wy))
     div = divergence_per(us, vs, dx, dy) + dc
+    if "dc" in NEAR_WALL_OFF: div = divergence_per(us, vs, dx, dy) + np.where(_nw, 0.0, dc)
     corr = (np.roll(gxj, -1, 1) - gxj) / dx + (np.roll(gyj, -1, 0) - gyj) / dy
     p = pois((rho / dt) * div + corr)
     Gx = (p - np.roll(p, 1, 1)) / dx - gxj

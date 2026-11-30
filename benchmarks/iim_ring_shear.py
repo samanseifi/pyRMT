@@ -20,6 +20,11 @@ sys.path.insert(0, ROOT); sys.path.insert(0, HERE)
 from pyRMT.functions import extrapolate_reference_map, advect_reference_map, smoothed_heaviside
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
 from pyRMT import refconf as RC
+import pyRMT.iim as _I
+# Near a wall the fluid film between the interface and the wall is not resolved when the interface is
+# within about a cell of it (no normal-velocity unknown in the film), and a sharp pressure jump there is
+# unstable. Within two cells of a y-wall the pressure jump is not imposed sharply (local fallback).
+_I.NEAR_WALL_OFF = {"pj"}; _I.NEAR_WALL_ROWS = 2
 from iim_vortex_disc import _extend, _nb, NL, SCHEME
 
 LX, LY, RI, RO, XC, YC = 0.0032, 0.0016, 0.00045, 0.00075, 0.0016, 0.0008
@@ -86,7 +91,7 @@ def run(Ny, t_end=0.3, dt_scale=1.0):
 
 
 def cached(Ny, t_end=0.3):
-    os.makedirs(OUT, exist_ok=True); fn = os.path.join(OUT, f"ring_Ny{Ny}_t{t_end:g}.npy")
+    os.makedirs(OUT, exist_ok=True); fn = os.path.join(OUT, f"ring_Ny{Ny}_t{t_end:g}_nwfb.npy")
     if os.path.isfile(fn):
         return np.load(fn)
     r = run(Ny, t_end); np.save(fn, r); return r
