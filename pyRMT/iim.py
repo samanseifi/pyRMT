@@ -105,7 +105,7 @@ def laplacian_jump_correction(phi, gx, gy, dx, dy, gxx=None, gyy=None, w=None):
     return C
 
 
-def divergence_jump_correction_per(pu, gux, pv, gvy, dx, dy, guxx=None, gvyy=None, phi_c=None):
+def divergence_jump_correction_per(pu, gux, pv, gvy, dx, dy, guxx=None, gvyy=None, phi_c=None, walls=(False, False)):
     """Immersed-interface correction to the periodic MAC divergence of a velocity whose normal
     derivatives jump across phi = 0 (the velocity itself is continuous).
 
@@ -129,6 +129,13 @@ def divergence_jump_correction_per(pu, gux, pv, gvy, dx, dy, guxx=None, gvyy=Non
         a = p; b = np.roll(p, -1, ax)                       # the two faces of each cell
         ga = g; gb = np.roll(g, -1, ax)
         cr = (a <= 0) != (b <= 0)
+        if walls[0 if ax == 1 else 1]:
+            # walled direction: the face slot 0 stands for both walls (periodic storage), so the first
+            # and last cells see a "crossing" with the opposite wall; there is none
+            if ax == 1:
+                cr[:, 0] = False; cr[:, -1] = False
+            else:
+                cr[0, :] = False; cr[-1, :] = False
         th = np.where(cr, a / np.where(cr, a - b, 1.0), 0.0)
         sgn = np.where(a <= 0, 1.0, -1.0)                    # right-minus-left orientation
         gc = np.where(cr, sgn * ((1 - th) * ga + th * gb), 0.0)
@@ -343,7 +350,19 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
         helm_u = lambda r: _helm_freeslip(r, dt * nu, dx, dy, 1)
         helm_v = lambda r: _helm_freeslip(r, dt * nu, dx, dy, 0)
         pois = lambda r: solve_poisson_neumann(r - r.mean(), peig)
-    pu, pv = _to_u(phi_c), _to_v(phi_c)
+    wx = bc in ("freeslip", "lid"); wy = bc in ("freeslip", "lid", "channel")
+    def _wall_face(f, ax):
+        # face average left/below each cell; in a walled direction the slot 0 is the wall face, whose
+        # value is extrapolated from the first cells instead of wrapped around from the opposite wall
+        out = 0.5 * (f + np.roll(f, 1, ax))
+        if ax == 1:
+            out[:, 0] = 1.5 * f[:, 0] - 0.5 * f[:, 1]
+        else:
+            out[0, :] = 1.5 * f[0, :] - 0.5 * f[1, :]
+        return out
+    tou = (lambda f: _wall_face(f, 1)) if wx else _to_u
+    tov = (lambda f: _wall_face(f, 0)) if wy else _to_v
+    pu, pv = tou(phi_c), tov(phi_c)
     k2 = {} if J2 is None else J2
     # The intermediate velocity u* = u^{n+1} + (dt/rho) grad p is DISCONTINUOUS across the
     # interface by (dt/rho)[grad p] (a splitting artifact: [grad p] != 0 whenever the traction
@@ -355,21 +374,25 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
         # (outside minus inside), otherwise u* carries a (dt/rho)[grad p] glitch on those faces.
         su_old, sv_old = G_old[2], G_old[3]
         su, sv = pu <= 0, pv <= 0
-        gxo = G_old[0] + np.where(su & ~su_old, -1.0, 0.0) * _to_u(J2["px"]) + np.where(~su & su_old, 1.0, 0.0) * _to_u(J2["px"])
-        gyo = G_old[1] + np.where(sv & ~sv_old, -1.0, 0.0) * _to_v(J2["py"]) + np.where(~sv & sv_old, 1.0, 0.0) * _to_v(J2["py"])
+        gxo = G_old[0] + np.where(su & ~su_old, -1.0, 0.0) * tou(J2["px"]) + np.where(~su & su_old, 1.0, 0.0) * tou(J2["px"])
+        gyo = G_old[1] + np.where(sv & ~sv_old, -1.0, 0.0) * tov(J2["py"]) + np.where(~sv & sv_old, 1.0, 0.0) * tov(J2["py"])
         G_old = (gxo, gyo)
-    Cu = laplacian_jump_correction(pu, _to_u(J["ux"]), _to_u(J["uy"]), dx, dy,
-                                   gxx=_to_u(k2["uxx"]) if k2 else None, gyy=_to_u(k2["uyy"]) if k2 else None,
-                                   w=(dt / rho) * _to_u(k2["px"]) if (k2 and not inc) else None)
-    Cv = laplacian_jump_correction(pv, _to_v(J["vx"]), _to_v(J["vy"]), dx, dy,
-                                   gxx=_to_v(k2["vxx"]) if k2 else None, gyy=_to_v(k2["vyy"]) if k2 else None,
-                                   w=(dt / rho) * _to_v(k2["py"]) if (k2 and not inc) else None)
+    Cu = laplacian_jump_correction(pu, tou(J["ux"]), tou(J["uy"]), dx, dy,
+                                   gxx=tou(k2["uxx"]) if k2 else None, gyy=tou(k2["uyy"]) if k2 else None,
+                                   w=(dt / rho) * tou(k2["px"]) if (k2 and not inc) else None)
+    Cv = laplacian_jump_correction(pv, tov(J["vx"]), tov(J["vy"]), dx, dy,
+                                   gxx=tov(k2["vxx"]) if k2 else None, gyy=tov(k2["vyy"]) if k2 else None,
+                                   w=(dt / rho) * tov(k2["py"]) if (k2 and not inc) else None)
     ru = u + dt * nu * Cu + (dt * f_u / rho if f_u is not None else 0.0)
     rv = v + dt * nu * Cv + (dt * f_v / rho if f_v is not None else 0.0)
     # p solves div(grad_c p) = (rho/dt) div_c(u*), with the corrected face gradient
     # grad_c p = (p_R - p_L - s [p]) / h on crossed faces; the known jump part goes to the RHS.
     cx, cy = _pressure_face_jumps_per(phi_c, J["jp"], None if J2 is None else (J2["px"], J2["py"]), dx)
     gxj = cx / dx; gyj = cy / dy                                  # jump part of the face gradient
+    if wx:                                                        # no interface at a wall face
+        gxj[:, 0] = 0.0
+    if wy:
+        gyj[0, :] = 0.0
     if conserve:
         # The interface corrections do not sum to exactly zero net force on the discrete grid,
         # which makes the body and the periodic flow drift (a grid-dependent spurious momentum).
@@ -388,10 +411,10 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
     else:          # ... and added back, so the projection below still solves for the total pressure
         us = helm_u(ru)
         vs = helm_v(rv)
-    dc = divergence_jump_correction_per(pu, _to_u(J["ux"]), pv, _to_v(J["vy"]), dx, dy,
-                                        guxx=_to_u(k2["uxx"]) if (k2 and DIV_SECOND) else None,
-                                        gvyy=_to_v(k2["vyy"]) if (k2 and DIV_SECOND) else None,
-                                        phi_c=phi_c if DIV_CENTRE_SIDE else None)
+    dc = divergence_jump_correction_per(pu, tou(J["ux"]), pv, tov(J["vy"]), dx, dy,
+                                        guxx=tou(k2["uxx"]) if (k2 and DIV_SECOND) else None,
+                                        gvyy=tov(k2["vyy"]) if (k2 and DIV_SECOND) else None,
+                                        phi_c=phi_c if DIV_CENTRE_SIDE else None, walls=(wx, wy))
     div = divergence_per(us, vs, dx, dy) + dc
     corr = (np.roll(gxj, -1, 1) - gxj) / dx + (np.roll(gyj, -1, 0) - gyj) / dy
     p = pois((rho / dt) * div + corr)

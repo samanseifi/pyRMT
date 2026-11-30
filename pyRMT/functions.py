@@ -315,28 +315,37 @@ def advect_semilagrangian_rk4(q, a, b, X, Y, dt, dx, dy):
     return q_new
 
 
+SL_EDGE_LINEAR = True        # linear (odd-reflection) ghost layers at the domain edges, see below
+
+
 @njit(cache=True)
-def advect_semilagrangian_cubic_rk4(q, a, b, X, Y, dt, dx, dy):
-    """Semi-Lagrangian RK4 backtrace using MONOTONE bicubic (Catmull-Rom)
-    interpolation -- much less diffusive than bilinear, so higher effective order,
-    while the interpolation's local min/max limiter keeps it stable at the
-    reference-map kink (no physical-quantity clamping needed). Unconditionally
-    stable like the bilinear SL."""
-    Ny, Nx = q.shape
-
-    def interp(u, xq, yq):
-        return bicubic_interpolate(u, xq, yq, dx, dy, Nx, Ny)
-
-    k1x = interp(a, X, Y); k1y = interp(b, X, Y)
+def _cubic_backtrace_rk4(a, b, X, Y, dt, dx, dy):
+    """RK4 departure points through the velocity (a, b), interpolated by monotone bicubic."""
+    Ny, Nx = a.shape
+    k1x = bicubic_interpolate(a, X, Y, dx, dy, Nx, Ny); k1y = bicubic_interpolate(b, X, Y, dx, dy, Nx, Ny)
     X2 = X - 0.5 * dt * k1x; Y2 = Y - 0.5 * dt * k1y
-    k2x = interp(a, X2, Y2); k2y = interp(b, X2, Y2)
+    k2x = bicubic_interpolate(a, X2, Y2, dx, dy, Nx, Ny); k2y = bicubic_interpolate(b, X2, Y2, dx, dy, Nx, Ny)
     X3 = X - 0.5 * dt * k2x; Y3 = Y - 0.5 * dt * k2y
-    k3x = interp(a, X3, Y3); k3y = interp(b, X3, Y3)
+    k3x = bicubic_interpolate(a, X3, Y3, dx, dy, Nx, Ny); k3y = bicubic_interpolate(b, X3, Y3, dx, dy, Nx, Ny)
     X4 = X - dt * k3x; Y4 = Y - dt * k3y
-    k4x = interp(a, X4, Y4); k4y = interp(b, X4, Y4)
-    X_back = X - (dt / 6.0) * (k1x + 2*k2x + 2*k3x + k4x)
-    Y_back = Y - (dt / 6.0) * (k1y + 2*k2y + 2*k3y + k4y)
-    return interp(q, X_back, Y_back)
+    k4x = bicubic_interpolate(a, X4, Y4, dx, dy, Nx, Ny); k4y = bicubic_interpolate(b, X4, Y4, dx, dy, Nx, Ny)
+    return (X - (dt / 6.0) * (k1x + 2 * k2x + 2 * k3x + k4x), Y - (dt / 6.0) * (k1y + 2 * k2y + 2 * k3y + k4y))
+
+
+def advect_semilagrangian_cubic_rk4(q, a, b, X, Y, dt, dx, dy):
+    """Semi-Lagrangian RK4 backtrace with monotone bicubic (Catmull-Rom) interpolation.
+
+    Departure points within two cells of the domain edge need stencil values beyond it. Clamping the
+    stencil (constant extrapolation) is wrong for the reference map, which is linear across the
+    edge: within two cells of a wall it corrupted xi, hence F and the stress, every step once a solid
+    came near the wall. With SL_EDGE_LINEAR the field gets two ghost layers by odd reflection (linear
+    extrapolation, exact for a linear field)."""
+    Ny, Nx = q.shape
+    Xb, Yb = _cubic_backtrace_rk4(a, b, X, Y, dt, dx, dy)
+    if SL_EDGE_LINEAR:
+        qp = np.pad(q, 2, mode="reflect", reflect_type="odd")
+        return bicubic_interpolate(qp, Xb + 2 * dx, Yb + 2 * dy, dx, dy, Nx + 4, Ny + 4)
+    return bicubic_interpolate(q, Xb, Yb, dx, dy, Nx, Ny)
 
 
 # ── WENO5 + SSP-RK3 Eulerian advection ───────────────────────────────────────

@@ -42,7 +42,7 @@ def inclination(w, Xc, Yc):
     return (ang + 90.0) % 180.0 - 90.0
 
 
-def run(Ny, t_end=0.3):
+def run(Ny, t_end=0.3, dt_scale=1.0):
     Nx = 2 * Ny; h = LY / Ny
     xc = (np.arange(Nx) + 0.5) * h; yc = (np.arange(Ny) + 0.5) * h; Xc, Yc = np.meshgrid(xc, yc)
     Xg, Yg = np.meshgrid(np.arange(Nx) * h, np.arange(Ny) * h)
@@ -50,7 +50,7 @@ def run(Ny, t_end=0.3):
     phi = phi0(Xc, Yc); sm = (phi <= 0).astype(float)
     X1, X2 = extrapolate_reference_map(Xc * sm, Yc * sm, phi, h, h, NL)
     zero = np.zeros((Ny, Nx)); nu = MU / RHO
-    dt = 0.25 * h / np.sqrt(G / RHO); n = int(np.ceil(t_end / dt - 1e-9)); dt = t_end / n
+    dt = 0.25 * h / np.sqrt(G / RHO) * dt_scale; n = int(np.ceil(t_end / dt - 1e-9)); dt = t_end / n
     Gp = (zero.copy(), zero.copy()); wc = 4.0 * h; hist = []; t0 = time.perf_counter()
     for k in range(n):
         uc = 0.5 * (u + np.roll(u, -1, 1)); vup = np.vstack([v[1:], np.zeros((1, Nx))]); vc = 0.5 * (v + vup)

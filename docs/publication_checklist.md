@@ -145,3 +145,16 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   Ly) between ring and wall. Options: (a) fix the near-wall treatment (likely the extension band and
   one-sided gradients truncated at the wall when the interface is within a cell of it), (b) run at 256
   rows (8 cells; days with the explicit elastic step), (c) drop the case.
+
+- 2026-11-29, near-wall diagnosis (benchmarks/diag/near_wall.py; disc in the sheared channel):
+  fails whenever the interface comes within ONE cell of a moving wall, on any grid (32, 64 rows), and
+  independently of the step (dt/4, dt/16 fail at the same time); survives with a 2-cell gap. Driven by
+  the kink: survives at larger viscosity or slower walls, fails sooner at lower viscosity. Two real
+  defects fixed on the way, neither the cause: (1) the cubic semi-Lagrangian stencil was clamped at
+  domain edges (constant extrapolation; 3.5e-3 error on a linear field) -> odd-reflection ghost layers,
+  exact for linear fields (pyRMT/functions.py, SL_EDGE_LINEAR); (2) wall-face averages in the sharp step
+  wrapped from the opposite wall -> extrapolated, and no spurious crossings at wall-face pairs
+  (pyRMT/iim.py). The remaining failure is the two-boundary stencil (wall + interface within one
+  cell), the same situation as near contact: needs the multi-crossing treatment (#9).
+  NOTE: (1) changes the transport next to domain edges, so the lid runs (disc passes near the lid)
+  should be rerun for consistency.
