@@ -33,7 +33,7 @@ evidence (script, numbers, commit) that closes it.
 | R3 | Remove the boundary-condition contradiction (momentum step written as if periodic only) | **resolved** |
 | R4 | Less over-explanation | in progress (neo-Hookean, Jain, constitutive sections rewritten shorter; convergence section after N=512) |
 | R5 | Figure 4: one more grid (N = 512) | **resolved**: G-form N = 32-512; finest pair shows the first-order time floor (dt ~ dx) |
-| R6 | More examples (sharp corners, flapping filament, ...) | plan proposed |
+| R6 | More examples (sharp corners, flapping filament, ...) | plan proposed; ring in shear deferred to contact (near-wall contact) |
 
 ## Requested 2026-11-28 (third round): property contrasts
 
@@ -164,3 +164,9 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   5.5e-4; temporal orders 1.3/1.0/1.0; area -0.07% at N=192, J [0.91,1.08]). Paper numbers and the
   four lid figures updated. The lid disc comes within 4 cells of the lid at N=192, outside the near-wall
   fallback zone.
+
+- 2026-11-30, ring with the near-wall fallback: still fails, at nearly the same physical time on 64 and
+  96 rows (t = 0.017, 0.019). The ring's gap to the moving walls shrinks physically as it tilts (64 rows:
+  2 -> 1 cell by t = 0.0148), i.e. the benchmark brings the ring into near contact with the walls. Needs a
+  wall lubrication / contact model -> moved to the contact work (#9). #3c deferred; the near-wall
+  fallback stays as a robustness measure (no effect when no interface is within two cells of a wall).
