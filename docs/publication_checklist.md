@@ -158,3 +158,9 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   cell), the same situation as near contact: needs the multi-crossing treatment (#9).
   NOTE: (1) changes the transport next to domain edges, so the lid runs (disc passes near the lid)
   should be rerun for consistency.
+
+- 2026-11-30, lid reruns with the edge fix: essentially unchanged (traj to Casquero 1.23e-3/8.8e-4 t<=24,
+  7.2e-4/5.9e-4 t<=50; energy peak 0.00732/0.00734; rms energy diff 0.38%/0.27% of the peak; f4 vs f1
+  5.5e-4; temporal orders 1.3/1.0/1.0; area -0.07% at N=192, J [0.91,1.08]). Paper numbers and the
+  four lid figures updated. The lid disc comes within 4 cells of the lid at N=192, outside the near-wall
+  fallback zone.
