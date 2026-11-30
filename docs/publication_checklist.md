@@ -137,3 +137,11 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
 - 2026-11-29, #3b RESOLVED: lid to t=50 (G-form) N=128/192: elastic-energy peak 0.00732/0.00734 at t=4.8
   vs Casquero 0.00741; rms |W - W_Casquero| over 0<=t<=50 0.3%/0.2% of the peak; trajectory over t<=50
   7.2e-4/5.9e-4 from Casquero; final centroid (0.543, 0.722). Figure lid_energy.png in the lid section.
+
+- 2026-11-29, #3c ring in shear: BLOCKED by a near-wall limit. Early transient matches Casquero
+  (31.7 vs 31.5 deg at t=0.01, 64 rows), but the ring's vertical extent grows as it tilts and the gap to
+  the moving walls falls from 2 cells to 1 cell by t~0.0148 (64 rows); the run then blows up within a
+  few steps (96 rows: starts 3 cells away, fails at t=0.019). Casquero's geometry leaves 0.00005 (3% of
+  Ly) between ring and wall. Options: (a) fix the near-wall treatment (likely the extension band and
+  one-sided gradients truncated at the wall when the interface is within a cell of it), (b) run at 256
+  rows (8 cells; days with the explicit elastic step), (c) drop the case.
