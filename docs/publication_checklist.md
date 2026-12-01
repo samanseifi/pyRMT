@@ -8,7 +8,7 @@ evidence (script, numbers, commit) that closes it.
 | # | item | status |
 |---|---|---|
 | 1 | Conformation-stress instability at mu_f = 1e-3 (Jain disc-in-TG) | **resolved** (G-form adopted 2026-11-28; reruns of lid/vortex/temporal running) |
-| 2 | Area loss under strong stretching (0.75% at N = 128, SLS / neo-Hookean in TG) | open |
+| 2 | Area loss under strong stretching (0.75% at N = 128, SLS / neo-Hookean in TG) | cause found, fix validated on TG cases; lid validation running |
 | 3 | Quantitative viscoelastic validation (disc in shear: D(Ca) vs Gao & Hu, SLS D(Wi) limits) | open |
 | 4 | Derivation appendix (second-order jumps with bulk force; 2D correction formulas) | **resolved** 2026-11-28 |
 | 5 | Timings on an idle machine (cost per step vs N, cut-cell share, step-size gain) | open |
@@ -170,3 +170,19 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   2 -> 1 cell by t = 0.0148), i.e. the benchmark brings the ring into near contact with the walls. Needs a
   wall lubrication / contact model -> moved to the contact work (#9). #3c deferred; the near-wall
   fallback stays as a robustness measure (no effect when no interface is within two cells of a wall).
+
+- 2026-12-01, review pass. Paper: stale statements after the G-form switch fixed (scope, table caption,
+  lid set-up, conclusions, limitations, highlights); near-wall scope ("about three cells from a wall"),
+  edge treatment of the transport, property-contrast limitation with the augmented-IIM route
+  (Li, Ito & Lai 2007; Dodd & Ferrante 2014, verified). Code: 117 existing tests pass; 7 new tests
+  (tests/test_refconf.py: G-form limits, SPD, finger, edge-exact transport, channel solvers, free-slip
+  Laplacian). Reproducibility: wall static tests identical after the wall-face fix; vortex N=32/64
+  reproduce the cached runs to 1e-14.
+- 2026-12-01, #2 area loss. benchmarks/diag/area_transport.py (pure kinematics, stretch 1.8 and back):
+  transport + quadratic extension keep the area to +0.02% at N=128 (plane fit: -0.72%), so the
+  transport is not the cause. Cause: xi was backtraced through the grid velocity interpolated across
+  the interface kink (first-order interface-velocity error ~ kink). Fix: pyRMT.iim.solid_side_velocity,
+  u_s = u - d a - d^2 [u_nn]/2 on the fluid side (a, [u_nn] from the same step's jumps). neo (stretch
+  1.8): area -1.90% -> +0.10% (N=64), -0.75% -> +0.02% (N=128), energy peak unchanged. Jain (mu_f=1e-3):
+  -1.76% -> -0.66% (N=64), -1.06% -> -0.26% (N=128); KE and W at t=1 on N=128 now equal the old N=256
+  values. Plain extension of the solid velocity overshoots (+2.7%). Lid and budget checks running.

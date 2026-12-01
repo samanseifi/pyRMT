@@ -38,6 +38,7 @@ CASES = dict(
     neo=dict(R=0.2, mu_f=0.01, psi0=0.2, kw=2, mu_s=2.0, G=0.0, t_end=2.0, snaps=(0.15, 0.3, 0.5, 1.0, 2.0)),
 )
 OUT = os.path.join(ROOT, "outputs", "iim_tg")
+KINK_BAND, KINK_SECOND = 3.0, True
 
 
 def _FFt(X1, X2, h):
@@ -49,7 +50,7 @@ def _FFt(X1, X2, h):
     return i11 * i11 + i12 * i12, i11 * i21 + i12 * i22, i21 * i21 + i22 * i22, 1.0 / det
 
 
-def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf"):
+def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity="grid"):
     c = CASES[case]; R, mu_f, psi0, kw, mu_s, G, t_end = (c[k] for k in ("R", "mu_f", "psi0", "kw", "mu_s", "G", "t_end"))
     rho = 1.0; nu = mu_f / rho; x0 = y0 = 0.5
     h = 1.0 / N; xc = (np.arange(N) + 0.5) * h; Xc, Yc = np.meshgrid(xc, xc)
@@ -71,6 +72,15 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf"):
     for n in range(nstep):
         uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
         phi = phi0(X1, X2); sm = (phi <= 0).astype(float)
+        if xi_velocity == "solid":
+            # the solid fields are transported with the SOLID velocity continued smoothly across the
+            # interface (least-squares extension from the cells whose stencil lies in the solid): the
+            # grid velocity has a kink at the interface, and interpolating through it gives the
+            # interface a first-order velocity error proportional to the kink
+            uc, vc = _extend([uc, vc], _nb(phi <= 0, False), h)
+        elif xi_velocity == "kink" and n > 0:
+            from pyRMT.iim import solid_side_velocity
+            uc, vc = solid_side_velocity(u, v, phi, Jm, h, band=KINK_BAND, J2=(J2 if KINK_SECOND else None))
         if G > 0 and branch == "gform":            # C^{-1} at the start of the step, carried with the material
             h11 = np.gradient(X1, h, axis=1); h12 = np.gradient(X1, h, axis=0); h21 = np.gradient(X2, h, axis=1); h22 = np.gradient(X2, h, axis=0)
             C0 = [h11 * h11 + h12 * h12 + 1e-12, h11 * h21 + h12 * h22, h21 * h21 + h22 * h22 + 1e-12]

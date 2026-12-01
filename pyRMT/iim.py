@@ -309,6 +309,30 @@ def channel_poisson(r, dx, dy):
     return np.real(ifft(idct(ph, type=2, axis=0, norm="ortho"), axis=1))
 
 
+def solid_side_velocity(u, v, phi, J, h, band=3.0, J2=None):
+    """Cell-centred velocity for the transport of the solid fields, with the interface kink removed.
+
+    The velocity is continuous across the interface but its normal derivative jumps by
+    a = [du/dn] (J = traction_jumps(...), consistent with the velocity of the same step). On the fluid
+    side, u - d a (d = phi/|grad phi| the distance from the interface) is the smooth continuation of
+    the solid velocity; interpolating the raw grid velocity through the kink instead gives the
+    interface a first-order velocity error proportional to a, which shows up as an area change of
+    the solid. u (Ny, Nx+1), v (Ny+1, Nx) walled MAC faces; returns (uc, vc) at the cell centres."""
+    gy, gx = np.gradient(phi, h); g = np.sqrt(gx ** 2 + gy ** 2) + 1e-12; nx, ny = gx / g, gy / g
+    d = phi / g
+    au = J["ux"] * nx + J["uy"] * ny; av = J["vx"] * nx + J["vy"] * ny
+    us, vs = u.copy(), v.copy()
+    bu = J2["unn"] if J2 is not None else 0.0 * d; bv = J2["vnn"] if J2 is not None else 0.0 * d
+    # interior faces: averages of the two adjacent cells; u_solid = u - d a - d^2 [u_nn] / 2
+    du = 0.5 * (d[:, 1:] + d[:, :-1]); aU = 0.5 * (au[:, 1:] + au[:, :-1]); bU = 0.5 * (bu[:, 1:] + bu[:, :-1])
+    m = (du > 0) & (du < band * h)
+    us[:, 1:-1] = np.where(m, u[:, 1:-1] - du * aU - 0.5 * du ** 2 * bU, u[:, 1:-1])
+    dv = 0.5 * (d[1:, :] + d[:-1, :]); aV = 0.5 * (av[1:, :] + av[:-1, :]); bV = 0.5 * (bv[1:, :] + bv[:-1, :])
+    m = (dv > 0) & (dv < band * h)
+    vs[1:-1, :] = np.where(m, v[1:-1, :] - dv * aV - 0.5 * dv ** 2 * bV, v[1:-1, :])
+    return 0.5 * (us[:, :-1] + us[:, 1:]), 0.5 * (vs[:-1, :] + vs[1:, :])
+
+
 def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None, f_v=None,
                    conserve=True, J2=None, G_old=None, bc="periodic", U_lid=0.0):
     """One semi-implicit step with sharp interface jumps (periodic MAC grid, constant nu, rho).
@@ -506,4 +530,5 @@ def second_order_jumps(phi, J, divsig_x=None, divsig_y=None, mu=1.0, h=1.0, dp=N
         unn = lap - kap * A; utt = kap * A; unt = dds(A)
         out[c + "xx"] = nx ** 2 * unn + 2 * nx * tx * unt + tx ** 2 * utt
         out[c + "yy"] = ny ** 2 * unn + 2 * ny * ty * unt + ty ** 2 * utt
+        out[c + "nn"] = unn                                  # [d2 u_c / dn2], for the kink continuation
     return out

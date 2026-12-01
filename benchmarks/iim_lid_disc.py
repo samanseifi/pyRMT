@@ -30,6 +30,7 @@ from iim_vortex_disc import gform_update
 X0, Y0, R, MU_F, G, U_LID, RHO = 0.6, 0.5, 0.2, 0.01, 0.1, 1.0, 1.0
 OUT = os.path.join(ROOT, "outputs", "iim_lid")
 NL, SCHEME = 5, "semilagrangian_cubic"
+XI_VELOCITY = "grid"   # "kink": solid-side continuation of the velocity for the transport of xi, psi
 TAU = np.inf          # relaxation time of the solid (elastic limit in the paper's case)
 
 
@@ -73,6 +74,9 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0, snap_times=None):
     for k in range(n):
         uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
         phi = phi0(X1, X2); sm = (phi <= 0).astype(float); X1o, X2o = X1.copy(), X2.copy()
+        if XI_VELOCITY == "kink" and k > 0:        # transport the solid fields with the kink-free velocity
+            from pyRMT.iim import solid_side_velocity
+            uc, vc = solid_side_velocity(u, v, phi, Jm, h, J2=J2)
         X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL)
