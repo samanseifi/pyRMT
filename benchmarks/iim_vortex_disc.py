@@ -34,6 +34,7 @@ from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, seco
 P = dict(R=0.15, x0=0.5, y0=0.7, mu_f=0.01, U0=0.3, G=0.1, rho=1.0)
 OUT = os.path.join(ROOT, "outputs", "iim_vortex")
 NL, SCHEME = 5, "semilagrangian_cubic"
+XI_VELOCITY = "grid"        # "kink": solid-side continuation of the velocity for the transport of xi, psi
 P1_TRACTION, P1_LAPCORR, P1_PICARD = True, True, 4          # diagnostics switches of the viscosity-contrast terms
 
 
@@ -98,6 +99,9 @@ def run_sharp(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=False
     for n in range(nstep):
         uc = 0.5 * (u[:, :-1] + u[:, 1:]); vc = 0.5 * (v[:-1, :] + v[1:, :])
         phi = phi0(X1, X2); sm = (phi <= 0).astype(float); X1o, X2o = X1.copy(), X2.copy()
+        if XI_VELOCITY == "kink" and n > 0:        # transport the solid fields with the kink-free velocity
+            from pyRMT.iim import solid_side_velocity
+            uc, vc = solid_side_velocity(u, v, phi, Jm, h, J2=J2)
         X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL)
