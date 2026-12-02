@@ -30,7 +30,9 @@ from iim_vortex_disc import gform_update
 X0, Y0, R, MU_F, G, U_LID, RHO = 0.6, 0.5, 0.2, 0.01, 0.1, 1.0, 1.0
 OUT = os.path.join(ROOT, "outputs", "iim_lid")
 NL, SCHEME = 5, "semilagrangian_cubic"
-XI_VELOCITY = "grid"   # "kink": solid-side continuation of the velocity for the transport of xi, psi
+# transport velocity of xi, psi: "grid" (interpolated grid velocity) or "kink" (solid-side continuation,
+# pyRMT.iim.solid_side_velocity); results are cached under separate names
+XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "grid")
 TAU = np.inf          # relaxation time of the solid (elastic limit in the paper's case)
 
 
@@ -136,7 +138,8 @@ def run_blended(N, fac, t_end=24.0, band=2.0):
 def cached(method, N, fac, t_end=24.0):
     os.makedirs(OUT, exist_ok=True)
     band = float(method[len("blended_w"):]) if method.startswith("blended_w") else 2.0   # e.g. blended_w1
-    fn = os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}_gform.npy")
+    xv = "" if XI_VELOCITY == "grid" or method != "sharp" else f"_{XI_VELOCITY}"
+    fn = os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}_gform{xv}.npy")
     if os.path.isfile(fn):
         return np.load(fn)
     t0 = time.perf_counter()

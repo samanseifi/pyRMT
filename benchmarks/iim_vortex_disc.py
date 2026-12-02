@@ -34,7 +34,8 @@ from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, seco
 P = dict(R=0.15, x0=0.5, y0=0.7, mu_f=0.01, U0=0.3, G=0.1, rho=1.0)
 OUT = os.path.join(ROOT, "outputs", "iim_vortex")
 NL, SCHEME = 5, "semilagrangian_cubic"
-XI_VELOCITY = "grid"        # "kink": solid-side continuation of the velocity for the transport of xi, psi
+# transport velocity of xi, psi: "grid" or "kink" (pyRMT.iim.solid_side_velocity); cached under separate names
+XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "grid")
 P1_TRACTION, P1_LAPCORR, P1_PICARD = True, True, 4          # diagnostics switches of the viscosity-contrast terms
 
 
@@ -222,7 +223,8 @@ def run_smeared(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=Fal
 def cached(method, N, t_end=0.6, model="logconf", dt_power=1, tau=np.inf, eta_s=None):
     os.makedirs(OUT, exist_ok=True)
     tg = ("" if np.isinf(tau) else f"_tau{tau:g}") + ("" if eta_s is None else f"_eta{eta_s:g}")
-    fn = os.path.join(OUT, f"{method}_{model}{tg}_dt{dt_power}_t{t_end:g}_N{N}.npz")
+    xv = "" if XI_VELOCITY == "grid" or method != "sharp" else f"_{XI_VELOCITY}"
+    fn = os.path.join(OUT, f"{method}_{model}{tg}{xv}_dt{dt_power}_t{t_end:g}_N{N}.npz")
     if os.path.isfile(fn):
         return dict(np.load(fn))
     sc = 1.0 if dt_power == 1 else 32.0 / N

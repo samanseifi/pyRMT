@@ -39,6 +39,8 @@ CASES = dict(
 )
 OUT = os.path.join(ROOT, "outputs", "iim_tg")
 KINK_BAND, KINK_SECOND = 3.0, True
+# transport velocity of xi, psi used by cached(): "grid" or "kink"; cached under separate names
+XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "grid")
 
 
 def _FFt(X1, X2, h):
@@ -174,11 +176,12 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity="grid"):
 def cached(case, N, tau=np.inf, branch="conf"):
     os.makedirs(OUT, exist_ok=True)
     tg = ("" if np.isinf(tau) else f"_tau{tau:g}") + ("" if branch == "conf" else f"_{branch}")
+    tg += "" if XI_VELOCITY == "grid" else f"_{XI_VELOCITY}"
     fn = os.path.join(OUT, f"{case}{tg}_N{N}.npz")
     if os.path.isfile(fn):
         d = np.load(fn, allow_pickle=True); return d["hist"], d["snaps"].item()
     import time; t0 = time.perf_counter()
-    hist, snaps = run(case, N, tau, branch=branch)
+    hist, snaps = run(case, N, tau, branch=branch, xi_velocity=XI_VELOCITY)
     print(f"  {case}{tg} N={N}: {len(hist)} steps, {time.perf_counter() - t0:.0f}s", flush=True)
     np.savez(fn, hist=hist, snaps=np.array(snaps, dtype=object)); return hist, snaps
 
