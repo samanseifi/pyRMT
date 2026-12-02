@@ -35,7 +35,7 @@ P = dict(R=0.15, x0=0.5, y0=0.7, mu_f=0.01, U0=0.3, G=0.1, rho=1.0)
 OUT = os.path.join(ROOT, "outputs", "iim_vortex")
 NL, SCHEME = 5, "semilagrangian_cubic"
 # transport velocity of xi, psi: "grid" or "kink" (pyRMT.iim.solid_side_velocity); cached under separate names
-XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "grid")
+XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
 P1_TRACTION, P1_LAPCORR, P1_PICARD = True, True, 4          # diagnostics switches of the viscosity-contrast terms
 
 

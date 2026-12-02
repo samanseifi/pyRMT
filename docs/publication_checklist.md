@@ -8,7 +8,7 @@ evidence (script, numbers, commit) that closes it.
 | # | item | status |
 |---|---|---|
 | 1 | Conformation-stress instability at mu_f = 1e-3 (Jain disc-in-TG) | **resolved** (G-form adopted 2026-11-28; reruns of lid/vortex/temporal running) |
-| 2 | Area loss under strong stretching (0.75% at N = 128, SLS / neo-Hookean in TG) | cause found; kink-aware transport validated (TG, lid); full reruns running 2026-12-02 (benchmarks/reruns_kink.sh), adoption in the paper after comparison |
+| 2 | Area loss under strong stretching (0.75% at N = 128, SLS / neo-Hookean in TG) | **resolved** 2026-12-02: kink-aware transport velocity adopted (default in the drivers), every example rerun, paper updated. Left: +0.4% / +0.2% on the lid (N = 128 / 192), cause not identified |
 | 3 | Quantitative viscoelastic validation (disc in shear: D(Ca) vs Gao & Hu, SLS D(Wi) limits) | open |
 | 4 | Derivation appendix (second-order jumps with bulk force; 2D correction formulas) | **resolved** 2026-11-28 |
 | 5 | Timings on an idle machine (cost per step vs N, cut-cell share, step-size gain) | open |
@@ -200,3 +200,27 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   Smallest gap disc-lid: 0.018 = 2.3 cells at N=128, stable; scope statement in the paper corrected from
   "about three cells" to "at least two cells".
   Drivers: PYRMT_XI_VELOCITY=kink, caches with suffix _kink (grid results untouched).
+- 2026-12-02, #2 adoption. All examples rerun with PYRMT_XI_VELOCITY=kink (benchmarks/reruns_kink.sh, caches
+  *_kink*); numbers by benchmarks/iim_sharp_paper_numbers.py (grid -> kink, N = 128 unless stated):
+  lid to Casquero t<=24 1.23e-3 -> 3.97e-4 (N=192: 8.76e-4 -> 2.67e-4), t<=50 at N=192 5.9e-4 -> 3.0e-4;
+  128 vs 192 7.5e-4 -> 4.7e-4; energy peak 0.00732/0.00734 -> 0.00738/0.00738 (ref 0.00741), rms 0.38/0.27%
+  -> 0.27/0.20% of the peak; J [0.91,1.07] -> [0.97,1.02]; area max |change| 0.23/0.15% -> 0.37/0.22% (worse);
+  f4 vs f1 5.5e-4 -> 5.7e-4, temporal orders unchanged (1.33, 0.99, 0.99).
+  Vortex convergence: velocity, pressure, KE orders unchanged; strain-energy differences 1.2e-5, 1.1e-6,
+  3.4e-7, 2.1e-7 (grid 1.5e-5, 2.6e-6, 1.9e-7, 6.7e-8): smaller on coarse pairs, on the fine pairs they are
+  the time error (dt -> dt/2 at N=128 changes W(0.6) by 4.9e-7 for both transports,
+  benchmarks/diag/vortex_dt_check.py). Paper no longer claims second order for the strain energy.
+  Jain: area -1.06% -> -0.26% (64: -1.76 -> -0.66, 256: -0.44 -> -0.08); W first max 0.00665 -> 0.00657;
+  KE(1), W(1) at N=128 within 0.1% / 1.6% of N=256 (grid: 1.3% / 8.6%). Energy-budget residual at t=1:
+  -0.7% / -1.3% -> -4.9% / -2.7% (N = 128 / 256): numerical dissipation, halves with dx, independent of dt
+  (-4.8% at dt/2, benchmarks/diag/jain_budget_dt.py). With the grid velocity the small residual was a
+  cancellation: W inflated by the area error (W(1) 0.00328 against a converged ~0.0029) against an
+  under-resolved measured dissipation (37% of E0 against ~40%). Paper states the kink numbers.
+  SLS/neo (stretch 1.8): area -0.7..-0.8% -> < 0.1%; peaks unchanged (0.120, 0.108, 0.084); gform vs
+  transported b_e peaks 0.2% (tau=1), 0.05% (tau=0.25), both with kink. jain_sls (mu_f=1e-3) runs to t=1.
+  Moving-interface tests rerun with kink (periodic form of solid_side_velocity): pressure-level jitter
+  3.5e-4, 2.3e-4, 2.7e-4 (unchanged), energy decreasing in every step, energy orders 2.3 / 2.3, transient
+  velocity orders 2.2 (L2) / 2.0 (max) (benchmarks/diag/moving_transient.py).
+  Paper: new subsection "Transport velocity at the interface" (eq. kink-velocity), algorithm line 1,
+  contributions, all example numbers and 8 figures, conclusions; one-sentence comparisons with the
+  uncorrected transport in the Jain, lid and SLS sections. Previous paper state: paper/archive_grid_transport/.

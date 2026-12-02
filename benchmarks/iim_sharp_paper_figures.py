@@ -92,16 +92,18 @@ def _thin(P, ds):
 def fig_lid(out):
     import matplotlib.pyplot as plt
     from scipy.spatial import cKDTree
-    from iim_lid_disc import OUT as LO
+    from iim_lid_disc import cache_file
     rd = lambda f, **k: np.loadtxt(os.path.join(ROOT, "data", f), delimiter=",", **k)
+    def run24(N):                                          # the t <= 24 part of the t <= 50 run
+        a = np.load(cache_file("sharp", N, 4, 50)); return a[a[:, 0] <= 24.0]
     cq = rd("Casquero2018_fig2f_dcib1024.csv", skiprows=1); s1024 = rd("Casquero2018_fig2f_sugiyama1024.csv", skiprows=1)
     jain = rd("Jain2019_fig17_jain128.csv", skiprows=1)[:, :2]
-    R = {N: np.load(os.path.join(LO, f"sharp_N{N}_f4_t24_gform.npy"))[:, 1:3] for N in (128, 192)}
+    R = {N: run24(N)[:, 1:3] for N in (128, 192)}
     T = cKDTree(cq)
     for N in R: print(f"  present {N}: to Casquero mean {T.query(R[N])[0].mean():.2e}")
     cq = cq[cKDTree(R[192]).query(cq)[0] < 4e-3]          # the part of the t <= 50 curve that t <= 24 covers
     print(f"  Jain 128: {T.query(jain)[0].mean():.2e};  Sugiyama 1024: {T.query(s1024)[0].mean():.2e}")
-    tr = np.load(os.path.join(LO, "sharp_N128_f4_t24_gform.npy")); tt, P = tr[:, 0], tr[:, 1:3]
+    tr = run24(128); tt, P = tr[:, 0], tr[:, 1:3]
     order = lambda Q: Q[np.argsort(tt[cKDTree(P).query(Q)[1]], kind="stable")]   # order a curve along our trajectory
     cqo, s1o, jo = order(cq), order(s1024), order(jain)
     fig, ax = plt.subplots(1, 2, figsize=FIG2)
@@ -120,8 +122,9 @@ def fig_lid(out):
 
 def fig_snaps(out):
     import matplotlib.pyplot as plt
-    from iim_lid_disc import OUT as LO
-    snaps = list(np.load(os.path.join(LO, "snaps_gform_N192.npz"), allow_pickle=True)["snaps"])
+    from iim_lid_disc import OUT as LO, XI_VELOCITY
+    xv = "" if XI_VELOCITY == "grid" else "_" + XI_VELOCITY
+    snaps = list(np.load(os.path.join(LO, f"snaps_gform{xv}_N192.npz"), allow_pickle=True)["snaps"])
     fig, axes = plt.subplots(2, 4, figsize=(11.6, 5.8)); axes = axes.ravel()
     lv1 = np.linspace(0.42, 0.78, 10); lv2 = np.linspace(0.32, 0.68, 10)
     vmax = max(np.hypot(s["uc"], s["vc"]).max() for s in snaps)
@@ -153,11 +156,11 @@ if __name__ == "__main__":
 def fig_lid_energy(out):
     """Elastic energy of the lid-driven disc to t = 50 against Casquero et al. (2018), Fig. 2(d)."""
     import matplotlib.pyplot as plt
-    from iim_lid_disc import OUT as LO
+    from iim_lid_disc import cache_file
     E = np.loadtxt(os.path.join(ROOT, "data", "Casquero2018_fig2d_energy256.csv"), delimiter=",", skiprows=1)
     fig, ax = plt.subplots(figsize=(10.0, 3.8))
     for N, ls, lw in ((128, "--", 1.4), (192, "-", 1.8)):
-        a = np.load(os.path.join(LO, f"sharp_N{N}_f4_t50_gform.npy"))
+        a = np.load(cache_file("sharp", N, 4, 50))
         ax.plot(a[:, 0], a[:, 8], ls, color="red", lw=lw, label=f"present, $N={N}$", zorder=3)
     ax.plot(E[::12, 0], E[::12, 1], ":", color="black", lw=1.6, label="Casquero et al. (2018), $256^2$", zorder=4)
     ax.set_xlabel("time $t$"); ax.set_ylabel("elastic energy"); ax.set_xlim(0, 50); ax.set_ylim(0, 0.008)

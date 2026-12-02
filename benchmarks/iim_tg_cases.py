@@ -40,7 +40,7 @@ CASES = dict(
 OUT = os.path.join(ROOT, "outputs", "iim_tg")
 KINK_BAND, KINK_SECOND = 3.0, True
 # transport velocity of xi, psi used by cached(): "grid" or "kink"; cached under separate names
-XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "grid")
+XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
 
 
 def _FFt(X1, X2, h):
@@ -52,7 +52,8 @@ def _FFt(X1, X2, h):
     return i11 * i11 + i12 * i12, i11 * i21 + i12 * i22, i21 * i21 + i22 * i22, 1.0 / det
 
 
-def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity="grid"):
+def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity=None):
+    xi_velocity = XI_VELOCITY if xi_velocity is None else xi_velocity
     c = CASES[case]; R, mu_f, psi0, kw, mu_s, G, t_end = (c[k] for k in ("R", "mu_f", "psi0", "kw", "mu_s", "G", "t_end"))
     rho = 1.0; nu = mu_f / rho; x0 = y0 = 0.5
     h = 1.0 / N; xc = (np.arange(N) + 0.5) * h; Xc, Yc = np.meshgrid(xc, xc)

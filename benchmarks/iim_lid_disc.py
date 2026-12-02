@@ -32,7 +32,7 @@ OUT = os.path.join(ROOT, "outputs", "iim_lid")
 NL, SCHEME = 5, "semilagrangian_cubic"
 # transport velocity of xi, psi: "grid" (interpolated grid velocity) or "kink" (solid-side continuation,
 # pyRMT.iim.solid_side_velocity); results are cached under separate names
-XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "grid")
+XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
 TAU = np.inf          # relaxation time of the solid (elastic limit in the paper's case)
 
 
@@ -135,11 +135,16 @@ def run_blended(N, fac, t_end=24.0, band=2.0):
     return np.asarray(tr)
 
 
+def cache_file(method, N, fac, t_end=24.0):
+    """Path of the cached history; the sharp results carry the transport velocity in the name."""
+    xv = "" if XI_VELOCITY == "grid" or method != "sharp" else f"_{XI_VELOCITY}"
+    return os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}_gform{xv}.npy")
+
+
 def cached(method, N, fac, t_end=24.0):
     os.makedirs(OUT, exist_ok=True)
     band = float(method[len("blended_w"):]) if method.startswith("blended_w") else 2.0   # e.g. blended_w1
-    xv = "" if XI_VELOCITY == "grid" or method != "sharp" else f"_{XI_VELOCITY}"
-    fn = os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}_gform{xv}.npy")
+    fn = cache_file(method, N, fac, t_end)
     if os.path.isfile(fn):
         return np.load(fn)
     t0 = time.perf_counter()

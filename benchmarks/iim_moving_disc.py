@@ -34,6 +34,8 @@ INCREMENTAL = True                  # incremental pressure form (keeps the inter
 SWEPT = True                        # move the stored pressure gradient across faces the interface swept
 STRESS_EXT = "interior"             # "interior": stress from cells with a full solid stencil, extended
                                     # outward (second order at the interface) | "solid": all solid cells
+# transport velocity of xi: "grid" or "kink" (pyRMT.iim.solid_side_velocity, as in the other drivers)
+XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
 BULK_MODE = "face"                  # bulk force wherever the face point is inside (pointwise, consistent
                                     # with the jump corrections) | "cells": only faces with both cells inside
 
@@ -52,8 +54,12 @@ def run(N, method, fields=False, snap_times=()):
     jp_, ip_ = int((C0[1]) / h), int((C0[0] + STRETCH * R + 0.03) / h)       # probe ahead of the disc
     hist = []; snaps = []; sq = list(snap_times)
     G = (np.zeros((N, N)), np.zeros((N, N)))       # jump-corrected pressure gradient (incremental form)
+    Jm = J2 = None
     for k in range(nstep):
         uc = 0.5 * (u + np.roll(u, -1, 1)); vc = 0.5 * (v + np.roll(v, -1, 0))
+        if XI_VELOCITY == "kink" and method == "sharp" and Jm is not None:
+            from pyRMT.iim import solid_side_velocity
+            uc, vc = solid_side_velocity(u, v, phi, Jm, h, J2=J2, periodic=True)
         phi = phi0(X1, X2); m = (phi <= 0).astype(float)
         X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, "semilagrangian_cubic", 0.0) * m
         X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, "semilagrangian_cubic", 0.0) * m

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Reruns of every example of the sharp paper with the kink-aware transport velocity
-# (pyRMT.iim.solid_side_velocity, PYRMT_XI_VELOCITY=kink), 2026-12-01. Results are cached under
+# (pyRMT.iim.solid_side_velocity, PYRMT_XI_VELOCITY=kink, the default since 2026-12-02). Results are cached under
 # separate names (suffix _kink), so the grid-velocity results stay untouched.
 # One job at a time, low priority (shared machine). Resumable: every run is cached.
 cd "$(dirname "$0")/.." || exit 1
@@ -23,3 +23,7 @@ r python3 benchmarks/iim_lid_snapshots.py 192 outputs/lid_snapshots_kink.png
 r python3 benchmarks/iim_tg_cases.py jain_rm 256
 vx 512
 echo "[$(date +%H:%M)] ALL DONE" >> "$LOG"
+# appended 2026-12-02: low-viscosity relaxing disc, and the transported-b_e runs the paper compares with
+r python3 benchmarks/iim_tg_cases.py jain_sls 128 1 gform
+r python3 benchmarks/iim_tg_cases.py sls 128 1 conf
+r python3 benchmarks/iim_tg_cases.py sls 128 0.25 conf

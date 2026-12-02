@@ -309,7 +309,7 @@ def channel_poisson(r, dx, dy):
     return np.real(ifft(idct(ph, type=2, axis=0, norm="ortho"), axis=1))
 
 
-def solid_side_velocity(u, v, phi, J, h, band=3.0, J2=None):
+def solid_side_velocity(u, v, phi, J, h, band=3.0, J2=None, periodic=False):
     """Cell-centred velocity for the transport of the solid fields, with the interface kink removed.
 
     The velocity is continuous across the interface but its normal derivative jumps by
@@ -317,12 +317,20 @@ def solid_side_velocity(u, v, phi, J, h, band=3.0, J2=None):
     side, u - d a (d = phi/|grad phi| the distance from the interface) is the smooth continuation of
     the solid velocity; interpolating the raw grid velocity through the kink instead gives the
     interface a first-order velocity error proportional to a, which shows up as an area change of
-    the solid. u (Ny, Nx+1), v (Ny+1, Nx) walled MAC faces; returns (uc, vc) at the cell centres."""
+    the solid. With J2 = second_order_jumps(...) the term d^2 [u_nn] / 2 is removed as well.
+    u (Ny, Nx+1), v (Ny+1, Nx) walled MAC faces, or with periodic=True u, v (Ny, Nx) with face i
+    on the left of / below cell i; returns (uc, vc) at the cell centres."""
     gy, gx = np.gradient(phi, h); g = np.sqrt(gx ** 2 + gy ** 2) + 1e-12; nx, ny = gx / g, gy / g
     d = phi / g
     au = J["ux"] * nx + J["uy"] * ny; av = J["vx"] * nx + J["vy"] * ny
     us, vs = u.copy(), v.copy()
     bu = J2["unn"] if J2 is not None else 0.0 * d; bv = J2["vnn"] if J2 is not None else 0.0 * d
+    if periodic:
+        du = 0.5 * (d + np.roll(d, 1, 1)); aU = 0.5 * (au + np.roll(au, 1, 1)); bU = 0.5 * (bu + np.roll(bu, 1, 1))
+        us = np.where((du > 0) & (du < band * h), u - du * aU - 0.5 * du ** 2 * bU, u)
+        dv = 0.5 * (d + np.roll(d, 1, 0)); aV = 0.5 * (av + np.roll(av, 1, 0)); bV = 0.5 * (bv + np.roll(bv, 1, 0))
+        vs = np.where((dv > 0) & (dv < band * h), v - dv * aV - 0.5 * dv ** 2 * bV, v)
+        return 0.5 * (us + np.roll(us, -1, 1)), 0.5 * (vs + np.roll(vs, -1, 0))
     # interior faces: averages of the two adjacent cells; u_solid = u - d a - d^2 [u_nn] / 2
     du = 0.5 * (d[:, 1:] + d[:, :-1]); aU = 0.5 * (au[:, 1:] + au[:, :-1]); bU = 0.5 * (bu[:, 1:] + bu[:, :-1])
     m = (du > 0) & (du < band * h)
