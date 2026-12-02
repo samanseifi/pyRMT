@@ -8,7 +8,7 @@ evidence (script, numbers, commit) that closes it.
 | # | item | status |
 |---|---|---|
 | 1 | Conformation-stress instability at mu_f = 1e-3 (Jain disc-in-TG) | **resolved** (G-form adopted 2026-11-28; reruns of lid/vortex/temporal running) |
-| 2 | Area loss under strong stretching (0.75% at N = 128, SLS / neo-Hookean in TG) | cause found, fix validated on TG cases; lid validation running |
+| 2 | Area loss under strong stretching (0.75% at N = 128, SLS / neo-Hookean in TG) | cause found; kink-aware transport validated (TG, lid); full reruns running 2026-12-02 (benchmarks/reruns_kink.sh), adoption in the paper after comparison |
 | 3 | Quantitative viscoelastic validation (disc in shear: D(Ca) vs Gao & Hu, SLS D(Wi) limits) | open |
 | 4 | Derivation appendix (second-order jumps with bulk force; 2D correction formulas) | **resolved** 2026-11-28 |
 | 5 | Timings on an idle machine (cost per step vs N, cut-cell share, step-size gain) | open |
@@ -186,3 +186,17 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   1.8): area -1.90% -> +0.10% (N=64), -0.75% -> +0.02% (N=128), energy peak unchanged. Jain (mu_f=1e-3):
   -1.76% -> -0.66% (N=64), -1.06% -> -0.26% (N=128); KE and W at t=1 on N=128 now equal the old N=256
   values. Plain extension of the solid velocity overshoots (+2.7%). Lid and budget checks running.
+- 2026-12-01/02, #2 lid validation of the kink-aware transport (N=128 unless stated, t<=24, G-form).
+  Area measured from the outline phi0(xi)=0 (benchmarks/diag/lid_area_outline.py; agrees with the
+  smoothed indicator to 0.05%; the 8x cubic-refinement measure used first is wrong within ~3 cells of
+  the lid and is not used). Distance to Casquero: grid 1.23e-3, kink 4.03e-4; N=192 kink 2.66e-4 (grid
+  8.7e-4). J range [0.93,1.05] -> [0.97,1.02]. Area: grid -0.2% while the disc is squeezed toward the
+  lid (t=3-5.3), back to 0 by t=8, then within +-0.04% (final -0.06%): two errors cancelling. Kink: flat
+  (<0.02%) to t=4.5, +0.13% during the lid passage (gap 2.3-3.1 cells), +0.19% at t=8, +0.31% at t=18,
+  flat afterwards; N=192: +0.17% at t=24. Not a time-step error (f=1: +0.21% at t=8 against +0.19%), not
+  the second-order term or the band width (band 1.5/3, first/second order: identical). Time-step
+  sensitivity of the trajectory is the same for both transports (f4 vs f1, t<=8: 8.8e-4 kink, 9.1e-4 grid).
+  Worst area error over all examples at N=128: 1.1% (grid, Jain) -> 0.3% (kink, lid).
+  Smallest gap disc-lid: 0.018 = 2.3 cells at N=128, stable; scope statement in the paper corrected from
+  "about three cells" to "at least two cells".
+  Drivers: PYRMT_XI_VELOCITY=kink, caches with suffix _kink (grid results untouched).
