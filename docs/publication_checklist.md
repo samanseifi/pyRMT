@@ -224,3 +224,18 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   Paper: new subsection "Transport velocity at the interface" (eq. kink-velocity), algorithm line 1,
   contributions, all example numbers and 8 figures, conclusions; one-sentence comparisons with the
   uncorrected transport in the Jain, lid and SLS sections. Previous paper state: paper/archive_grid_transport/.
+- 2026-12-03, lid area gain with the kink-aware transport (+0.31% at t=24, N=128): two parts.
+  (i) Interior (r < 0.8 R, > 5 cells from the interface): +0.10% by t=8 with BOTH transports; equals the
+  time integral of the centred divergence of the cell-centred transport velocity (face average), which
+  is O(dx^2), not zero (benchmarks/diag/lid_interior_divergence.py). With the old transport it was
+  cancelled by an edge loss of -0.17% (kink interpolation), hence its ~0 net.
+  (ii) Edge (outer 10% of the radius): builds up from the lid passage on, +0.07% at t=8, about +0.3% by
+  t=18-24 in the higher-order variants; cause not identified (insensitive to band width and to the
+  second-order term).
+  Variants of the centred velocity (benchmarks/diag/lid_transport_velocity_variants.py), N=128, t<=24,
+  distance to Casquero / area change / energy peak: face average (paper) 3.97e-4 / +0.31% / 0.00738;
+  [1,2,1] smoothing (zero centred divergence) 6.98e-4 / +0.07% / 0.00734; 4th-order average 3.36e-4 /
+  +0.45% / 0.00739; 4th-order + 5-point filter (zero centred divergence) 4.57e-4 / +0.38% / 0.00738.
+  None improves both trajectory and area; the paper keeps the face average. solid_side_velocity has a
+  faces=True option returning the corrected face fields.
+

@@ -309,7 +309,7 @@ def channel_poisson(r, dx, dy):
     return np.real(ifft(idct(ph, type=2, axis=0, norm="ortho"), axis=1))
 
 
-def solid_side_velocity(u, v, phi, J, h, band=3.0, J2=None, periodic=False):
+def solid_side_velocity(u, v, phi, J, h, band=3.0, J2=None, periodic=False, faces=False):
     """Cell-centred velocity for the transport of the solid fields, with the interface kink removed.
 
     The velocity is continuous across the interface but its normal derivative jumps by
@@ -338,6 +338,8 @@ def solid_side_velocity(u, v, phi, J, h, band=3.0, J2=None, periodic=False):
     dv = 0.5 * (d[1:, :] + d[:-1, :]); aV = 0.5 * (av[1:, :] + av[:-1, :]); bV = 0.5 * (bv[1:, :] + bv[:-1, :])
     m = (dv > 0) & (dv < band * h)
     vs[1:-1, :] = np.where(m, v[1:-1, :] - dv * aV - 0.5 * dv ** 2 * bV, v[1:-1, :])
+    if faces:                             # the corrected face fields (walled layout)
+        return us, vs
     return 0.5 * (us[:, :-1] + us[:, 1:]), 0.5 * (vs[:-1, :] + vs[1:, :])
 
 
