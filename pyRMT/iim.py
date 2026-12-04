@@ -173,6 +173,7 @@ def project_per_with_jumps(u_star, v_star, dx, dy, eig, div_corr):
 PN_BULK = True           # bulk-force term -div(sigma_s).n in the jump of the normal pressure gradient
 DIV_SECOND = False       # second-derivative jumps in the cut-cell divergence correction (no measurable gain)
 DIV_CENTRE_SIDE = True
+ZERO_FORCE = (0.0, 0.0)   # set by sharp_step_per(zero_faces=...): sums of the zeroed u*, v*
 NEAR_WALL_ROWS = 3
 NEAR_WALL_OFF = set()      # diagnostics: corrections to switch off within 3 rows of a y-wall   # side of a cut cell's centre from phi at the centre, same for x and y
 
@@ -344,7 +345,7 @@ def solid_side_velocity(u, v, phi, J, h, band=3.0, J2=None, periodic=False, face
 
 
 def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None, f_v=None,
-                   conserve=True, J2=None, G_old=None, bc="periodic", U_lid=0.0):
+                   conserve=True, J2=None, G_old=None, bc="periodic", U_lid=0.0, zero_faces=None):
     """One semi-implicit step with sharp interface jumps (periodic MAC grid, constant nu, rho).
 
     u, v (Ny, Nx): face velocities after explicit advection (and any bulk force already added).
@@ -368,7 +369,11 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
     passed in the same (Ny, Nx) layout, u[:, 0] and v[0, :] being the (zero) wall faces -- the
     periodic wrap then reproduces the walled divergence exactly. peig must be the Neumann
     eigenvalues (pyRMT.mac.poisson_eigs_neumann); lap_eig is not used. Only the two direct solves
-    and the wall faces of the pressure gradient differ from the periodic case."""
+    and the wall faces of the pressure gradient differ from the periodic case.
+
+    zero_faces = (mask_u, mask_v): faces of an immersed rigid obstacle; the intermediate velocity is
+    set to zero there after the viscous solve (direct forcing, first order at the obstacle), before
+    the projection."""
     from pyRMT.mac import (solve_helmholtz_periodic, solve_poisson_periodic, divergence_per,
                            solve_poisson_neumann)
     if bc == "periodic":
@@ -464,6 +469,10 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
     else:          # ... and added back, so the projection below still solves for the total pressure
         us = helm_u(ru)
         vs = helm_v(rv)
+    if zero_faces is not None:        # momentum removed per unit density and area, for the obstacle force
+        global ZERO_FORCE
+        ZERO_FORCE = (float(np.sum(us[zero_faces[0]])), float(np.sum(vs[zero_faces[1]])))
+        us = np.where(zero_faces[0], 0.0, us); vs = np.where(zero_faces[1], 0.0, vs)
     dc = divergence_jump_correction_per(pu, tou(J["ux"]), pv, tov(J["vy"]), dx, dy,
                                         guxx=tou(k2["uxx"]) if (k2 and DIV_SECOND) else None,
                                         gvyy=tov(k2["vyy"]) if (k2 and DIV_SECOND) else None,

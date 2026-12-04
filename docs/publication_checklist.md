@@ -238,4 +238,14 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   +0.45% / 0.00739; 4th-order + 5-point filter (zero centred divergence) 4.57e-4 / +0.38% / 0.00738.
   None improves both trajectory and area; the paper keeps the face average. solid_side_velocity has a
   faces=True option returning the corrected face fields.
+- 2026-12-04, flag test (benchmarks/iim_flag.py: Turek-Hron channel, fringe inflow/outflow, direct-forcing
+  cylinder, body = cylinder + bar with a smooth fillet, xi held fixed in the cylinder = clamp).
+  Finding: the explicit elastic coupling is unstable at low viscous damping, independently of dt
+  (dt x0.4 gives the same blow-up time) and of the jump order, extension order, kink transport, grid
+  alignment. Free unstressed bar in still fluid, h = 0.005, nu = 1e-3: G = 20 (c_s h / nu = 22) blows up
+  from round-off by t = 0.43 (growth ~1e3 per 0.1, starting at the rounded ends); G = 4 (10) and G = 1 (5)
+  stay at 1e-12 to t = 1.5; G = 20 with nu = 1e-2 (2.2) stays at 1e-12. A disc of R = 8 cells with
+  G = 20, nu = 1e-3 grows too (4.9e-4 at t = 0.8). Paper cases: lid 0.25, Jain disc ~8, all stable.
+  To add to the paper: stability needs c_s h / nu below roughly 10-20 (a measured bound; analysis open).
+  Also: interface radii of 1-2 cells (fillet, tip corners) are unstable at any damping tested.
 
