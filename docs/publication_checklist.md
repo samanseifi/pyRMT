@@ -248,4 +248,11 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   G = 20, nu = 1e-3 grows too (4.9e-4 at t = 0.8). Paper cases: lid 0.25, Jain disc ~8, all stable.
   To add to the paper: stability needs c_s h / nu below roughly 10-20 (a measured bound; analysis open).
   Also: interface radii of 1-2 cells (fillet, tip corners) are unstable at any damping tested.
+- 2026-12-04, flag dropped from the sharp paper. G = 4 (c_s h/nu = 5 at Ny = 164): the clamped bar fails
+  at the root at t = 0.68 (Ny = 164) and 0.74 (Ny = 82): not resolution, the clamp construction
+  (rigid cylinder + elastic bar, xi held fixed in the cylinder) is unstable under load. G = 1 stretches
+  the bar by 25% before failing. Paper: the stability bound (c_s h/nu below 10-20, body-dependent) and
+  the curvature-resolution requirement are stated in Scope and in the conclusions, with the implicit
+  elastic step as the next development (it also enables Turek-Hron FSI3). Flag infrastructure kept in
+  benchmarks/iim_flag.py for that follow-up.
 
