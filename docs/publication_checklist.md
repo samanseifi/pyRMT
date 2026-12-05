@@ -269,3 +269,16 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   stretch of ~5 (N=64) / 6.7 (N=128). Lid stretch <= 2.3 at the snapshot times. Measurement pitfall:
   scipy map_coordinates(order=3) rings from the band edge (1e-3 in xi) -- use the local bicubic.
   Open: the e_E gap to the literature (4-10x); a cure for the stretch limit (reinitialisation of xi?).
+- 2026-12-04, energy-loss diagnosis (oscillating disc, jain_rm). Half of the budget residual was the
+  diagnostic: the dissipation took off-diagonal gradients from central differences of cell-averaged
+  velocity, which smooths the velocity kink at the interface (viscous layer ~2 cells at N=128). With the
+  compact MAC dissipation (now history column 7 of iim_tg_cases; caches without it are older) the
+  residual is 4.0/2.5/1.4% (N=64/128/256; was 5.4/4.9/2.7%), dt-independent (2.4% at dt/2, N=128);
+  fluid-only control 0.2/0.1/0.05%. Still an upper bound (compact differences also average over the kink
+  in cut cells). Casquero e_E now ~2x Zhao, ~5x Casquero at equal grid size. Ablations at N=128
+  (diag/jain_energy_ablation.py): bilinear 5.6, central2 4.5, plane extension 4.0, stress stencil /
+  isochoric no effect (old measure, base 4.9); grid velocity 1.3% but +15% at N=64 (cancellation);
+  kink band width and second-derivative term no effect (diag/jain_energy_kink.py). First-order jumps,
+  9-point stress stencil, "cells" bulk force and the fully extended solid velocity blow up. A fluid/solid
+  split of the residual (via a no-stress re-solve, or via stress power) was inconclusive (the two splits
+  disagree) and was removed. Paper updated. Old jain_rm caches in outputs/iim_tg/pre_compact/.

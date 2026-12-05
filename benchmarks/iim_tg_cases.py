@@ -13,6 +13,8 @@ iim_vortex_disc.run_sharp. Cases:
            conformation stress the sharp scheme is unstable at this viscosity (blow-up at t~0.33 at
            N=64 and t~0.2 at N=128, independent of the step; stable at mu_f=1e-2).
     neo  : the sls flow with a neo-Hookean solid mu_s=2 (the tau->inf check of the sls case)
+History columns: t, KE, W, area, Taylor D, dissipation rate (smoothed off-diagonal gradients), dissipation
+rate (compact MAC form, use this one; caches without it predate 2026-12-04).
 Energies: KE over the box; stored elastic energy W = sum of (mu/2)(tr b - 2 - ln det b) per branch,
 weighted by the smooth solid indicator 1 - H(phi, 2h). Also the smooth-weight solid area.
 Runs are cached in outputs/iim_tg/<case>[_tau<tau>]_N<N>.npz (history + snapshots).
@@ -39,6 +41,15 @@ CASES = dict(
 )
 OUT = os.path.join(ROOT, "outputs", "iim_tg")
 KINK_BAND, KINK_SECOND = 3.0, True
+# ablation switches for diagnostics; the defaults are the method of the paper (and of every cache)
+#   J2          second-order jump conditions (False: first-order jumps only)
+#   stress_keep cells whose stress is kept before the extension: "nb5" (5-point stencil inside the
+#               solid), "nb9" (9-point), "solid" (every solid cell)
+#   xi_order    order of the band extension of the reference map (None = quadratic, 1 = plane)
+#   scheme      transport scheme of the reference map
+#   bulk        bulk-force mode of pyRMT.iim.bulk_solid_force_per
+#   isochoric   stress from the isochoric part of b
+ABL = dict(J2=True, stress_keep="nb5", xi_order=None, scheme=None, bulk="face", isochoric=True)
 # transport velocity of xi, psi used by cached(): "grid" or "kink"; cached under separate names
 XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
 
@@ -87,14 +98,16 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity=None):
         if G > 0 and branch == "gform":            # C^{-1} at the start of the step, carried with the material
             h11 = np.gradient(X1, h, axis=1); h12 = np.gradient(X1, h, axis=0); h21 = np.gradient(X2, h, axis=1); h22 = np.gradient(X2, h, axis=0)
             C0 = [h11 * h11 + h12 * h12 + 1e-12, h11 * h21 + h12 * h22, h21 * h21 + h22 * h22 + 1e-12]
-        X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
-        X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
-        X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL)
+        scheme = ABL["scheme"] or SCHEME
+        X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, scheme, wc) * sm
+        X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, scheme, wc) * sm
+        X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL, order=ABL["xi_order"])
         phi = phi0(X1, X2); ins = phi <= 0; near = phi < (NL - 1) * h
         S1 = np.zeros((N, N)); S2 = np.zeros((N, N)); S3 = np.zeros((N, N))
         if mu_s > 0:
-            sxx, sxy, syy, _ = solid_cauchy_stress(X1, X2, h, h, mu_s, 0.0, phi, isochoric=True, detg_clamp=3.0)
-            trs = 0.5 * (sxx + syy); e1, e2, e3 = _extend([sxx - trs, sxy, syy - trs], _nb(ins, False), h)
+            sxx, sxy, syy, _ = solid_cauchy_stress(X1, X2, h, h, mu_s, 0.0, phi, isochoric=ABL["isochoric"], detg_clamp=3.0)
+            keep = {"nb5": _nb(ins, False), "nb9": _nb(ins, True), "solid": ins}[ABL["stress_keep"]]
+            trs = 0.5 * (sxx + syy); e1, e2, e3 = _extend([sxx - trs, sxy, syy - trs], keep, h)
             S1 += np.where(near, e1, 0.0); S2 += np.where(near, e2, 0.0); S3 += np.where(near, e3, 0.0)
         if G > 0 and branch == "gform":
             # relaxing branch in the reference configuration: b_e = F G F^T, DG/Dt = -(G - C^{-1})/tau,
@@ -136,10 +149,10 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity=None):
             b11, b12, b22 = sym_exp(p11, p12, p22); tr = 0.5 * (b11 + b22)
             S1 += np.where(near, G * (b11 - tr), 0.0); S2 += np.where(near, G * b12, 0.0); S3 += np.where(near, G * (b22 - tr), 0.0)
         Jm = traction_jumps(phi, S1, S2, S3, rho * nu)
-        fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
+        fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode=ABL["bulk"])
         dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
         dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
-        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=rho * nu, h=h)
+        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=rho * nu, h=h) if ABL["J2"] else None
         ua, va = momentum_predictor_freeslip(u, v, 0.0, h, h, dt)
         kw_ = dict(f_u=fb[0], f_v=fb[1], J2=J2, bc="freeslip")
         if n == 0:
@@ -168,7 +181,14 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity=None):
         Dt = (np.sqrt(l1) - np.sqrt(l2)) / (np.sqrt(l1) + np.sqrt(l2))          # the second moments
         G11, G12, G21, G22 = cell_velocity_gradient(u, v, h, h)               # viscous dissipation rate
         disr = mu_f * np.sum(G11 ** 2 + G12 ** 2 + G21 ** 2 + G22 ** 2) * h * h # mu int |grad u|^2 (div-free)
-        hist.append(((n + 1) * dt, KE, W, area, Dt, disr))
+        # compact (MAC) dissipation rate mu |grad_h u|^2: du/dx, dv/dy at the cell centres, du/dy, dv/dx at
+        # the interior corners (zero at the free-slip walls) -- the dissipation of the 5-point viscous
+        # operator. disr above takes the off-diagonal terms from central differences of the averaged
+        # velocity, which smooth the kink of the velocity at the interface and under-count the
+        # dissipation in the viscous layer there (half of the energy-budget residual of jain_rm).
+        disc = mu_f * (np.sum(G11 ** 2) + np.sum(G22 ** 2) + np.sum(((u[1:, :] - u[:-1, :]) / h) ** 2)
+                       + np.sum(((v[:, 1:] - v[:, :-1]) / h) ** 2)) * h * h
+        hist.append(((n + 1) * dt, KE, W, area, Dt, disr, disc))
         if (n + 1) in snap_steps:
             snaps[snap_steps[n + 1]] = dict(phi=phi.copy(), uc=uc.copy(), vc=vc.copy(), X1=X1.copy(), X2=X2.copy())
     return np.array(hist), snaps
