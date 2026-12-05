@@ -34,6 +34,9 @@ NL, SCHEME = 5, "semilagrangian_cubic"
 # pyRMT.iim.solid_side_velocity); results are cached under separate names
 XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
 TAU = np.inf          # relaxation time of the solid (elastic limit in the paper's case)
+# departure points of the reference map: "cell" (bicubic of the cell-averaged velocity) or "psi" (the exactly
+# divergence-free velocity of the stream function of the projected faces, pyRMT.functions.psi_velocity)
+XI_TRANSPORT = os.environ.get("PYRMT_XI_TRANSPORT", "cell")
 
 
 def _nb3(ins):
@@ -79,8 +82,20 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0, snap_times=None):
         if XI_VELOCITY == "kink" and k > 0:        # transport the solid fields with the kink-free velocity
             from pyRMT.iim import solid_side_velocity
             uc, vc = solid_side_velocity(u, v, phi, Jm, h, J2=J2)
-        X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
-        X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
+        if XI_TRANSPORT == "psi":
+            from pyRMT.functions import streamfunction_walled, advect_semilagrangian_psi
+            from pyRMT.mac import project
+            if XI_VELOCITY == "kink" and k > 0:
+                fu, fv = solid_side_velocity(u, v, phi, Jm, h, J2=J2, faces=True)
+                fu, fv, _ = project(fu, fv, h, h, 1.0, 1.0, eig)
+            else:
+                fu, fv = u, v
+            pp = streamfunction_walled(fu, fv, h, wall="noslip", U_top=U_LID)
+            X1 = advect_semilagrangian_psi(X1, pp, Xg, Yg, dt, h) * sm
+            X2 = advect_semilagrangian_psi(X2, pp, Xg, Yg, dt, h) * sm
+        else:
+            X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
+            X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) * sm
         X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL)
         phi = phi0(X1, X2); ins = phi <= 0
         # relaxing branch in the reference configuration (pyRMT.refconf), tau = inf: b_e = F G F^T
@@ -138,6 +153,7 @@ def run_blended(N, fac, t_end=24.0, band=2.0):
 def cache_file(method, N, fac, t_end=24.0):
     """Path of the cached history; the sharp results carry the transport velocity in the name."""
     xv = "" if XI_VELOCITY == "grid" or method != "sharp" else f"_{XI_VELOCITY}"
+    xv += "_psi" if (XI_TRANSPORT == "psi" and method == "sharp") else ""
     return os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}_gform{xv}.npy")
 
 

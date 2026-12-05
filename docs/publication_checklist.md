@@ -340,3 +340,13 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   discriminate a resolved kink from an unresolved layer); the link to the free-bar instability (same
   number, c_s h/nu = (h/delta_e)^2 with delta_e the layer formed in one elastic cell-crossing time, but
   the bar is at rest). Earlier readings withdrawn: "hidden transport damping", "rough band curvature".
+- 2026-12-05, divergence-free (stream-function) transport on the lid (PYRMT_XI_TRANSPORT=psi in
+  iim_lid_disc; t <= 10, f = 4). Casquero e_VC / distance to Casquero / J range / W peak (ref 0.00741):
+  N=128 kink+cell (paper) 0.210% / 5.5e-4 / [0.97,1.02] / 0.00738; grid+cell 0.234% / 1.2e-3; kink+psi
+  0.194% / 4.7e-3 / 0.00752 (projecting the kink-corrected faces spreads the band correction over the
+  box); grid+psi 0.151% / 5.9e-4 / [0.92,1.04] / 0.00735. N=192: paper 0.118% / 3.7e-4 / [0.97,1.02] /
+  0.00738; grid+psi 0.074% / 4.8e-4 / [0.93,1.05] / 0.00736 (centroids within 7.5e-4 of the paper's).
+  grid+psi: area error 30-37% lower and converging faster (order 1.8 vs 1.4), sign flips (loss, not
+  gain); trajectory 10-30% further from Casquero; local J error twice as large. A trade-off, still
+  ~25x Casquero's area error. Not adopted (would need every example rerun). Paper: Scope now states
+  the interfacial-layer resolution requirement (oscillating disc mu_f 1e-3 vs 1e-2).
