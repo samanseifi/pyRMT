@@ -26,7 +26,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pyRMT.mac import momentum_predictor_freeslip, poisson_eigs_neumann, cell_velocity_gradient
-from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, advance_conformation,
+from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, advance_conformation, transport_keep_mask,
                              solid_cauchy_stress, smoothed_heaviside)
 from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp, sym_log
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
@@ -52,6 +52,11 @@ KINK_BAND, KINK_SECOND = 3.0, True
 ABL = dict(J2=True, stress_keep="nb5", xi_order=None, scheme=None, bulk="face", isochoric=True)
 # transport velocity of xi, psi used by cached(): "grid" or "kink"; cached under separate names
 XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
+# advected band layers of the reference map kept each step (pyRMT.functions.transport_keep_mask); 0 = re-extend
+XI_KEEP = int(os.environ.get("PYRMT_XI_KEEP", "0"))
+# departure points of the reference map: "cell" (bicubic of the cell-averaged velocity) or "psi" (exactly
+# divergence-free velocity of the stream function of the projected faces, pyRMT.functions.psi_velocity)
+XI_TRANSPORT = os.environ.get("PYRMT_XI_TRANSPORT", "cell")
 
 
 def _FFt(X1, X2, h):
@@ -99,9 +104,36 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity=None):
             h11 = np.gradient(X1, h, axis=1); h12 = np.gradient(X1, h, axis=0); h21 = np.gradient(X2, h, axis=1); h22 = np.gradient(X2, h, axis=0)
             C0 = [h11 * h11 + h12 * h12 + 1e-12, h11 * h21 + h12 * h22, h21 * h21 + h22 * h22 + 1e-12]
         scheme = ABL["scheme"] or SCHEME
-        X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, scheme, wc) * sm
-        X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, scheme, wc) * sm
-        X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL, order=ABL["xi_order"])
+        if XI_KEEP:
+            # two maps: XT is transported with XI_KEEP advected band layers kept (accurate interpolation at
+            # the edge); X1, X2 -- what the rest of the step sees (level set, stress, jumps) -- is the solid
+            # part of XT re-extended smoothly, as in the former method (kept layers in the geometry are
+            # unstable: the curvature of a partly advected band is too rough for the jump conditions)
+            if n == 0:
+                XT1, XT2 = X1.copy(), X2.copy()
+            smk = transport_keep_mask(phi, XI_KEEP)
+            XT1 = advect_reference_map(XT1, uc, vc, Xg, Yg, dt, h, h, phi, scheme, wc) * smk
+            XT2 = advect_reference_map(XT2, uc, vc, Xg, Yg, dt, h, h, phi, scheme, wc) * smk
+            XT1, XT2 = extrapolate_reference_map(XT1, XT2, np.where(smk > 0, -1.0, 1.0), h, h, NL - XI_KEEP, order=ABL["xi_order"])
+            sol = (phi0(XT1, XT2) <= 0).astype(float)
+            X1, X2 = extrapolate_reference_map(XT1 * sol, XT2 * sol, np.where(sol > 0, -1.0, 1.0), h, h, NL, order=ABL["xi_order"])
+        elif XI_TRANSPORT == "psi":
+            from pyRMT.functions import streamfunction_walled, advect_semilagrangian_psi
+            from pyRMT.mac import project
+            if xi_velocity == "kink" and n > 0:
+                from pyRMT.iim import solid_side_velocity
+                fu, fv = solid_side_velocity(u, v, phi, Jm, h, band=KINK_BAND, J2=(J2 if KINK_SECOND else None), faces=True)
+                fu, fv, _ = project(fu, fv, h, h, 1.0, 1.0, eig)
+            else:
+                fu, fv = u, v
+            pp = streamfunction_walled(fu, fv, h, wall="freeslip")
+            X1 = advect_semilagrangian_psi(X1, pp, Xg, Yg, dt, h) * sm
+            X2 = advect_semilagrangian_psi(X2, pp, Xg, Yg, dt, h) * sm
+            X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL, order=ABL["xi_order"])
+        else:
+            X1 = advect_reference_map(X1, uc, vc, Xg, Yg, dt, h, h, phi, scheme, wc) * sm
+            X2 = advect_reference_map(X2, uc, vc, Xg, Yg, dt, h, h, phi, scheme, wc) * sm
+            X1, X2 = extrapolate_reference_map(X1, X2, phi, h, h, NL, order=ABL["xi_order"])
         phi = phi0(X1, X2); ins = phi <= 0; near = phi < (NL - 1) * h
         S1 = np.zeros((N, N)); S2 = np.zeros((N, N)); S3 = np.zeros((N, N))
         if mu_s > 0:
@@ -198,6 +230,8 @@ def cached(case, N, tau=np.inf, branch="conf"):
     os.makedirs(OUT, exist_ok=True)
     tg = ("" if np.isinf(tau) else f"_tau{tau:g}") + ("" if branch == "conf" else f"_{branch}")
     tg += "" if XI_VELOCITY == "grid" else f"_{XI_VELOCITY}"
+    tg += f"_keep{XI_KEEP}" if XI_KEEP else ""
+    tg += "_psi" if XI_TRANSPORT == "psi" else ""
     fn = os.path.join(OUT, f"{case}{tg}_N{N}.npz")
     if os.path.isfile(fn):
         d = np.load(fn, allow_pickle=True); return d["hist"], d["snaps"].item()

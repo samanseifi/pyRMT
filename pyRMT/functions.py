@@ -109,7 +109,100 @@ def extrapolate_fields(F, phi, max_layers, order, rad, wr):
     return E
 
 
-EXTRAP_ORDER = 2     # order of the least-squares extension: 2 = quadratic (default), 1 = plane (former)
+@njit(cache=True)
+def extrapolate_fields_ls(F, phi, max_layers, order, rad, wr, direct):
+    """Generalised layer-by-layer least-squares extension (see extrapolate_fields).
+
+    order 2 or 3 (quadratic, 6 terms / cubic, 10 terms; falls back to the next lower order when the
+    window holds too few data). direct=False: each layer is fitted to the solid cells AND the layers
+    already extended (as extrapolate_fields), so the extension errors of a layer enter the data of the
+    next. direct=True: every layer is fitted to the original solid cells only, in a window of radius
+    rad + layer around the target cell."""
+    nf, Ny, Nx = F.shape
+    E = F.copy(); known0 = phi < 0; known = known0.copy()
+    for layer in range(max_layers):
+        tgt = np.zeros((Ny, Nx), dtype=np.bool_)
+        for j in range(1, Ny - 1):
+            for i in range(1, Nx - 1):
+                if not known[j, i]:
+                    for dj in range(-1, 2):
+                        for di in range(-1, 2):
+                            if known[j + dj, i + di]:
+                                tgt[j, i] = True
+        new = np.zeros((nf, Ny, Nx)); any_t = False
+        R = rad + layer if direct else rad
+        for j in range(1, Ny - 1):
+            for i in range(1, Nx - 1):
+                if not tgt[j, i]:
+                    continue
+                any_t = True
+                cnt = 0
+                for jj in range(max(0, j - R), min(Ny, j + R + 1)):
+                    for ii in range(max(0, i - R), min(Nx, i + R + 1)):
+                        if (known0[jj, ii] if direct else known[jj, ii]):
+                            cnt += 1
+                nb = 3
+                if order >= 2 and cnt >= 15:
+                    nb = 6
+                if order >= 3 and cnt >= 25:
+                    nb = 10
+                A = np.zeros((nb, nb)); B = np.zeros((nb, nf)); b = np.zeros(nb)
+                for jj in range(max(0, j - R), min(Ny, j + R + 1)):
+                    for ii in range(max(0, i - R), min(Nx, i + R + 1)):
+                        if (known0[jj, ii] if direct else known[jj, ii]):
+                            x = float(ii - i); y = float(jj - j)
+                            w = np.exp(-(x * x + y * y) / (wr * wr))
+                            b[0] = 1.0; b[1] = x; b[2] = y
+                            if nb >= 6:
+                                b[3] = x * x; b[4] = x * y; b[5] = y * y
+                            if nb == 10:
+                                b[6] = x * x * x; b[7] = x * x * y; b[8] = x * y * y; b[9] = y * y * y
+                            for p in range(nb):
+                                for q in range(nb):
+                                    A[p, q] += w * b[p] * b[q]
+                                for f in range(nf):
+                                    B[p, f] += w * b[p] * E[f, jj, ii]
+                if cnt >= 3:
+                    for p in range(nb):
+                        A[p, p] += 1e-12
+                    C = np.linalg.solve(A, B)
+                    for f in range(nf):
+                        new[f, j, i] = C[0, f]
+                else:
+                    tgt[j, i] = False
+        if not any_t:
+            break
+        for j in range(1, Ny - 1):
+            for i in range(1, Nx - 1):
+                if tgt[j, i]:
+                    for f in range(nf):
+                        E[f, j, i] = new[f, j, i]
+                    known[j, i] = True
+    return E
+
+
+EXTRAP_ORDER = 2     # order of the least-squares extension: 2 = quadratic (default), 1 = plane (former), 3 = cubic
+EXTRAP_DIRECT = False  # True: fit every layer to the solid cells only (extrapolate_fields_ls)
+EXTRAP_RAD, EXTRAP_WR = 4, 3.0   # data-window half-width and Gaussian weight radius, in cells
+
+
+def transport_keep_mask(phi, keep):
+    """Cells whose advected reference map is kept after a transport step: the solid (phi <= 0) and
+    `keep` layers of cells around it (3x3 dilation). keep = 0 is the solid alone, i.e. the band is
+    re-extended from the solid every step (the former method).
+
+    The band cells next to the interface are advected with the transport velocity, which on the fluid
+    side is the smooth continuation of the solid velocity (pyRMT.iim.solid_side_velocity, band 3
+    cells); their advected values are then a material continuation of the solid map, more accurate
+    than a one-sided least-squares extrapolation. Re-extending them every step was the source of
+    nearly all the area error of the transport in a prescribed vortex (with the band replaced by the
+    exact map the area error falls from 1.5% to 0.03%, N = 64). keep = 3 leaves two extended layers for
+    the interpolation stencil; keep = 4 lets the outer values corrupt the kept ones."""
+    from scipy.ndimage import binary_dilation
+    ins = phi <= 0
+    if keep <= 0:
+        return ins.astype(float)
+    return binary_dilation(ins, np.ones((3, 3), bool), iterations=keep).astype(float)
 
 
 def extrapolate_reference_map(X1, X2, phi, dx, dy, max_layers, order=None):
@@ -129,7 +222,11 @@ def extrapolate_reference_map(X1, X2, phi, dx, dy, max_layers, order=None):
     order = EXTRAP_ORDER if order is None else order
     if order == 1:
         return _extrapolate_plane(X1, X2, phi, dx, dy, max_layers)
-    E = extrapolate_fields(np.stack((X1, X2)).astype(np.float64), phi, max_layers, 2, 4, 3.0)
+    F = np.stack((X1, X2)).astype(np.float64)
+    if order == 2 and not EXTRAP_DIRECT and EXTRAP_RAD == 4 and EXTRAP_WR == 3.0:
+        E = extrapolate_fields(F, phi, max_layers, 2, 4, 3.0)              # the default (unchanged)
+    else:
+        E = extrapolate_fields_ls(F, phi, max_layers, order, EXTRAP_RAD, EXTRAP_WR, EXTRAP_DIRECT)
     return E[0], E[1]
 
 
@@ -1579,3 +1676,76 @@ heaviside_smooth_alt = smoothed_heaviside
 compute_solid_stress = solid_cauchy_stress
 extrapolate_transverse_layers_2field = extrapolate_reference_map
 advect_semi_lagrangian_rk4 = advect_semilagrangian_rk4
+
+
+# ── Divergence-free transport through a stream function ─────────────────────
+# On the MAC grid a discretely divergence-free velocity is the discrete curl of a stream function psi at
+# the cell corners: u = dpsi/dy, v = -dpsi/dx (face differences). Interpolating psi with a C1 tensor
+# Catmull-Rom patch and differentiating it exactly gives a velocity that is continuous, divergence-free at
+# every point (the mixed derivatives of a tensor polynomial commute) and has exactly the MAC face fluxes.
+# Backtracing the reference map through it makes the departure map area-preserving up to the time error,
+# where the centred average of the face velocities has an O(dx^2) divergence that the solid integrates
+# into a slow area change (about +0.1% over the lid-driven cavity run).
+
+def streamfunction_walled(u, v, h, wall="noslip", U_top=0.0, U_bot=0.0):
+    """psi at the corners of a walled MAC grid (u (Ny, Nx+1), v (Ny+1, Nx), divergence-free), with one
+    ghost layer: returns psi_p (Ny+3, Nx+3), corner (j, i) at psi_p[j+1, i+1]. psi = 0 on the walls.
+    Ghosts: wall="noslip" -- psi_{-1} = psi_1 - 2h U_wall (tangential wall velocity U_top/U_bot at the
+    top/bottom, 0 at the side walls); wall="freeslip" -- odd reflection (psi = psi_nn = 0)."""
+    Ny, Nx = v.shape[0] - 1, u.shape[1] - 1
+    psi = np.zeros((Ny + 1, Nx + 1))
+    psi[1:, :] = h * np.cumsum(u, axis=0)                 # integrate u = dpsi/dy up each corner column
+    p = np.zeros((Ny + 3, Nx + 3)); p[1:-1, 1:-1] = psi
+    if wall == "noslip":
+        p[0, 1:-1] = psi[1, :] - 2 * h * U_bot; p[-1, 1:-1] = psi[-2, :] + 2 * h * U_top
+        p[1:-1, 0] = psi[:, 1]; p[1:-1, -1] = psi[:, -2]
+    else:
+        p[0, 1:-1] = -psi[1, :]; p[-1, 1:-1] = 2 * psi[-1, :] - psi[-2, :]
+        p[1:-1, 0] = -psi[:, 1]; p[1:-1, -1] = 2 * psi[:, -1] - psi[:, -2]
+    p[0, 0] = p[0, 1]; p[0, -1] = p[0, -2]; p[-1, 0] = p[-1, 1]; p[-1, -1] = p[-1, -2]
+    return p
+
+
+@njit(cache=True)
+def _cr_w(t):
+    return (-0.5 * t ** 3 + t ** 2 - 0.5 * t, 1.5 * t ** 3 - 2.5 * t ** 2 + 1.0,
+            -1.5 * t ** 3 + 2.0 * t ** 2 + 0.5 * t, 0.5 * t ** 3 - 0.5 * t ** 2)
+
+
+@njit(cache=True)
+def _cr_dw(t):
+    return (-1.5 * t ** 2 + 2 * t - 0.5, 4.5 * t ** 2 - 5 * t, -4.5 * t ** 2 + 4 * t + 0.5, 1.5 * t ** 2 - t)
+
+
+@njit(cache=True)
+def psi_velocity(pp, xq, yq, h):
+    """Velocity (dpsi/dy, -dpsi/dx) of the Catmull-Rom interpolant of psi_p (streamfunction_walled) at
+    points given in the cell-index convention of the semi-Lagrangian routines (cell i at x = i h)."""
+    Nyc, Nxc = pp.shape[0] - 3, pp.shape[1] - 3          # corners 0..N in each direction
+    uo = np.zeros_like(xq); vo = np.zeros_like(xq)
+    for j in range(xq.shape[0]):
+        for i in range(xq.shape[1]):
+            x = xq[j, i] / h + 0.5; y = yq[j, i] / h + 0.5   # corner coordinates
+            x = min(max(x, 0.0), Nxc - 1e-9); y = min(max(y, 0.0), Nyc - 1e-9)
+            ix = int(np.floor(x)); iy = int(np.floor(y)); fx = x - ix; fy = y - iy
+            wx = _cr_w(fx); wy = _cr_w(fy); dx_ = _cr_dw(fx); dy_ = _cr_dw(fy)
+            sx = 0.0; sy = 0.0
+            for m in range(4):
+                for n in range(4):
+                    val = pp[iy + m, ix + n]                # psi_p index = corner index - 1 + 1
+                    sx += dx_[n] * wy[m] * val; sy += wx[n] * dy_[m] * val
+            uo[j, i] = sy / h; vo[j, i] = -sx / h
+    return uo, vo
+
+
+def advect_semilagrangian_psi(q, pp, X, Y, dt, h):
+    """advect_semilagrangian_cubic_rk4 with the departure points traced through the divergence-free
+    velocity of the stream function psi_p (velocity frozen over the step, RK4)."""
+    Ny, Nx = q.shape
+    k1 = psi_velocity(pp, X, Y, h)
+    k2 = psi_velocity(pp, X - 0.5 * dt * k1[0], Y - 0.5 * dt * k1[1], h)
+    k3 = psi_velocity(pp, X - 0.5 * dt * k2[0], Y - 0.5 * dt * k2[1], h)
+    k4 = psi_velocity(pp, X - dt * k3[0], Y - dt * k3[1], h)
+    Xb = X - dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]); Yb = Y - dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])
+    qp = np.pad(q, 2, mode="reflect", reflect_type="odd")
+    return bicubic_interpolate(qp, Xb + 2 * h, Yb + 2 * h, h, h, Nx + 4, Ny + 4)

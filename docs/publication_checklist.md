@@ -282,3 +282,22 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   9-point stress stencil, "cells" bulk force and the fully extended solid velocity blow up. A fluid/solid
   split of the residual (via a no-stress re-solve, or via stress power) was inconclusive (the two splits
   disagree) and was removed. Paper updated. Old jain_rm caches in outputs/iim_tg/pre_compact/.
+- 2026-12-05, area conservation, first pass (all options opt-in, defaults unchanged, caches bit-identical).
+  Transport alone (single vortex T=2, benchmarks/diag/vortex_area_sources.py): departure points and the
+  cubic clamp do not matter; the band extension is the source -- with the exact map in the band the
+  area change falls 1.47% -> 0.034% (N=64). Higher-order / wider / direct extensions
+  (extrapolate_fields_ls: cubic, direct fit to the solid only, rad 5) all blow up (outer layers map
+  into the solid). Keeping the advected values in 3 band layers (transport_keep_mask): shape error
+  1.8e-3 -> 1.9e-4 (N=64), 2.8e-4 -> 5.9e-5 (128), 6.1e-5 -> 1.7e-5 (256); largest area change during
+  the cycle 1.47 -> 0.24% (64) but 0.19 -> 0.15% (128), 0.099 -> 0.091% (256). Keep 4 fails.
+  Coupled (oscillating disc, mu_f = 1e-3): keep 1-3 blows up by t ~ 0.1 on all grids, also with the
+  geometry taken from a smooth re-extension (two maps, PYRMT_XI_KEEP) and with the grid velocity: the
+  kept band diverges exponentially from step 1 (the kink-corrected fluid-side velocity is too rough for
+  persistent band values). Divergence-free transport through a stream function (PYRMT_XI_TRANSPORT=psi;
+  pyRMT.functions.streamfunction_walled / psi_velocity / advect_semilagrangian_psi; pointwise div ~1e-7):
+  blows up on the oscillating disc (t ~ 0.08 with the kink faces, 0.25 with the grid faces); on the
+  viscous neo case (mu_f = 1e-2) it is stable and at N=128 cuts e_E 2.39% -> 0.85% (area max 0.07 ->
+  0.11%, W peak 0.1203 -> 0.1213), but degrades at N=64. Finding: at mu_f = 1e-3 the explicit elastic
+  coupling relies on the numerical dissipation of the xi transport near the interface; every less
+  dissipative transport (keep, psi) destabilises it, the more dissipative bilinear does not. Improving
+  the transport (area, energy) therefore needs a coupling that is stable without it.
