@@ -55,3 +55,14 @@ for case, N, tau, br in CASES:
     # energy budget: KE + W + integral of dissipation against the initial total
     dt = np.diff(t, prepend=0.0); Dint = np.cumsum(dis * dt); tot = KE + W + Dint
     print(f'TG {case:8s} N={N:3d} tau={tau:<5g}: area min {100 * ar.min():+.2f}% max {100 * ar.max():+.2f}% final {100 * ar[-1]:+.2f}% | W max {W.max():.4e} at t={t[W.argmax()]:.3f} | KE min {KE.min():.4e} | KE(end) {KE[-1]:.4e} W(end) {W[-1]:.4e} | D max {Dt.max():.4f} | budget drift max {100 * np.abs(tot / tot[0] - 1).max():.2f}%')
+# ---- the metrics of Casquero et al. (2018), for their comparison tables
+# lid: e_VC(t) = (A(t) - A0)/A0 over 0 <= t <= 10 (their Table 1); area from the smoothed indicator (column 5)
+for N in (128, 192):
+    a = np.load(L.cache_file('sharp', N, 4, 50.0)); t, A = a[:, 0], a[:, 5]; m = t <= 10.0 + 1e-9
+    e = A[m] / A[0] - 1
+    print(f'Casquero e_VC lid N={N}: max|e_VC| on [0,10] {np.abs(e).max():.3e} (at t={t[m][np.abs(e).argmax()]:.2f}), e_VC(10) {e[-1]:+.3e}')
+# oscillating disc (their Sec. 5.2 = the jain_rm case): e_E = |E(t) - E(0)|/E(0), E = KE + W + int dissipation, 0 <= t <= 1
+for N in (64, 128, 256):
+    h, _ = T.cached('jain_rm', N); t, KE, W, A, Dt, dis = h.T[:6]
+    tot = KE + W + np.cumsum(dis * np.diff(t, prepend=0.0)); e = np.abs(tot / tot[0] - 1)
+    print(f'Casquero e_E oscillating disc N={N}: max on [0,1] {e.max():.3e} (at t={t[e.argmax()]:.2f}), at t=1 {e[-1]:.3e}')

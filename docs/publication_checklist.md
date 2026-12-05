@@ -256,3 +256,16 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   elastic step as the next development (it also enables Turek-Hron FSI3). Flag infrastructure kept in
   benchmarks/iim_flag.py for that follow-up.
 
+- 2026-12-04, literature metrics and cheap mechanics tests (CMAME plan, item 1).
+  Casquero e_VC (lid, max |A/A0 - 1| on [0,10]): 2.1e-3 (N=128), 1.2e-3 (N=192); Casquero 4.6e-5/1.0e-5
+  (128/256), Griffith & Luo 1.5e-3/2.9e-4 (64/256, mu = 0.02), IFEM 25%, 8.7-1.9%. Casquero e_E
+  (oscillating disc = jain_rm): 5.4%, 4.9%, 2.7% (N=64/128/256) vs Zhao 1.2% (128), Casquero 0.86/0.45/0.25%
+  (80/160/320). The energy residual is a coupling loss: fluid-only budget closes to 0.19% (diag/
+  tg_budget_fluid.py); the loss accrues at 0.2<t<0.5 (first unloading) and does not recover.
+  Galilean invariance (iim_galilean.py): differences from the rest frame O(1e-3) or less, decreasing
+  with N; centroid 0.006-0.02 cells. The moving-disc driver's xi transport/extension is not periodic:
+  a disc crossing the seam blows up (kept away from it). Transport alone (iim_transport_tests.py):
+  Zalesak exact (affine); single vortex T=2 second order (0.016 cells at N=256); T=8 fails past a
+  stretch of ~5 (N=64) / 6.7 (N=128). Lid stretch <= 2.3 at the snapshot times. Measurement pitfall:
+  scipy map_coordinates(order=3) rings from the band edge (1e-3 in xi) -- use the local bicubic.
+  Open: the e_E gap to the literature (4-10x); a cure for the stretch limit (reinitialisation of xi?).
