@@ -316,3 +316,27 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   shape 2.86e-4 vs 2.82e-4, area max 0.18 vs 0.19%; N=64 is at the stretch limit and fails for both).
   Velocity second differences near the interface are 20-50x the bulk at mu_f=1e-3 and grow in time
   (snapshots now store the face velocities); cause of the psi/keep coupled failure open.
+- 2026-12-05, reassessment of the low-viscosity failures (oscillating disc, mu_f = 1e-3). Root: the
+  viscous shear layer on the fluid side of the interface is not resolved. diag/kink_validity.py, N=128,
+  t=0.1, tangential velocity along the normal at 45 deg (s in cells): solid side smooth (-0.095 at -2,
+  -0.083 at -0.5), fluid -0.116 (0), -0.161 (+0.5), -0.209 (+1), -0.266 (+2), -0.273 (+3): 60% of the
+  flow speed (0.30) within two cells, layer ~ sqrt(nu t) = 1.3 cells; imposed slope jump a_t = -30.6
+  (a h = 0.24, up to 0.4-0.56 elsewhere). The kink-aware velocity u - d a - d^2 [u_nn]/2 is a Taylor
+  continuation valid only inside the layer: [u_nn] ~ -a/delta ~ 1e4, so beyond ~1 cell it gives -0.338
+  (+1), -0.908 (+2), -0.763 (+3) where the solid's continuation is ~ -0.07: errors of 3x the flow speed
+  in fluid layers 2-3 (rms 0.22 / 0.44). At mu_f = 1e-2 (layer 4 cells) it is right to ~1 cell and half
+  right at 2. The baseline uses only the first cell (band 1.5 = band 5), so it survives; consequences:
+  (a) kept band: its cells are advected with those velocities; deviation grows as t^2 (7.9e-3, 2.0e-2,
+  4.6e-2, 8.1e-2 at steps 5, 8, 12, 16 -- NOT exponential as first read), fails at t ~ 0.1; at
+  mu_f = 1e-2 fails at t ~ 0.5 (diag/jain_viscosity_transport.py). (b) psi with kink faces: the
+  projection spreads the divergence of the bad band into the solid; with grid faces the Catmull-Rom
+  derivative of psi at a cell centre is 1.25 u0 - 0.125 (u-1 + u+1) across rows, which sharpens the
+  kink by ~a h / 8 in the first solid row. At mu_f = 1e-2 psi is stable and equals the baseline at
+  N=128 (e_E 1.10 vs 1.12%, area max 0.017 vs 0.009%), worse at N=64 (W peak 0.0060 vs 0.0071).
+  (c) Same disc, baseline, mu_f 1e-3 -> 1e-2: area error 0.26% -> 0.009% (N=128), 0.66% -> 0.06%
+  (N=64); e_E 2.5% -> 1.1%. So on this benchmark the area and energy errors are set by the unresolved
+  layer (~ traction h / mu), not by the transport or extension as such.
+  Not established: that the lid's edge area gain is the same thing (diag/interface_slip.py does not
+  discriminate a resolved kink from an unresolved layer); the link to the free-bar instability (same
+  number, c_s h/nu = (h/delta_e)^2 with delta_e the layer formed in one elastic cell-crossing time, but
+  the bar is at rest). Earlier readings withdrawn: "hidden transport damping", "rough band curvature".
