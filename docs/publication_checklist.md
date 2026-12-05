@@ -301,3 +301,18 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   coupling relies on the numerical dissipation of the xi transport near the interface; every less
   dissipative transport (keep, psi) destabilises it, the more dissipative bilinear does not. Improving
   the transport (area, energy) therefore needs a coupling that is stable without it.
+- 2026-12-05, stabilisation of the elastic coupling (both opt-in; defaults bit-identical).
+  (1) Artificial solid viscosity eta = alpha rho c_s h, stress 2 eta D added to the solid stress
+  (PYRMT_SOLID_VISC; iim_tg_cases, iim_flag). Free bar (G=20, c_s h/nu = 22, Ny=82; diag/free_bar.py):
+  alpha 0.4 quiet to t=0.8 (speed 2.6e-12), alpha 0.1 diverges at 0.557 (none: 0.43). Clamped flag G=4
+  with alpha 0.4 still fails at t=0.7425 (none: 0.74): the clamp (xi held in the cylinder) is a separate
+  failure. Oscillating disc: alpha 0.1/0.4 stable, e_E 3.5/6.0% at N=128 (its own dissipation not counted).
+  (2) Semi-implicit elastic step: dt nu_imp Lap(u^{n+1} - u^n), nu_imp = theta dt (mu_s+G)/rho, applied
+  uniformly so the direct solves stay (pyRMT.iim.sharp_step_per nu_imp/uv_prev; PYRMT_ELASTIC_IMP).
+  Consistent (oscillating disc N=128/256: area -0.24/-0.08%, e_E 2.6/1.4%, as without), but the free
+  bar still diverges (t=0.447): the instability is spatial (dt-independent), which an implicit time
+  treatment cannot cure. Neither (1) nor (2) stabilises the psi or kept-band transports on the
+  oscillating disc (fail at t ~ 0.08-0.11 regardless). The psi transport is correct alone (vortex N=128:
+  shape 2.86e-4 vs 2.82e-4, area max 0.18 vs 0.19%; N=64 is at the stretch limit and fails for both).
+  Velocity second differences near the interface are 20-50x the bulk at mu_f=1e-3 and grow in time
+  (snapshots now store the face velocities); cause of the psi/keep coupled failure open.

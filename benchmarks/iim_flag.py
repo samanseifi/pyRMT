@@ -37,6 +37,8 @@ H, XCY, YCY, RCY, UBAR, NU, RHO = 0.41, 0.2, 0.2, 0.05, 1.0, 1e-3, 1.0
 LX, LF, LAM, TR = 1.6, 0.3, 60.0, 2.0          # domain length, fringe length, fringe rate, inflow ramp
 X0F, X1F, Y0F, Y1F, RC_TIP = XCY, 0.6, 0.19, 0.21, 0.01
 OUT = os.path.join(ROOT, "outputs", "iim_flag")
+ELASTIC_IMP = float(os.environ.get("PYRMT_ELASTIC_IMP", "0"))   # theta of the semi-implicit elastic step (0 = off)
+SOLID_VISC = float(os.environ.get("PYRMT_SOLID_VISC", "0"))     # alpha of the artificial solid viscosity (0 = off)
 
 
 def inflow(y, t):
@@ -115,7 +117,13 @@ def run(Ny, mode="flag", G=4.0, t_end=8.0, cfl=0.3, log_every=0.5):
             X1 = np.where(cyl_c, Xc, X1); X2 = np.where(cyl_c, Yc, X2)       # the cylinder is rigid: clamp
             phi = flag_phi(X1, X2); ins = phi <= 0; near = phi < (NL - 1) * h; kp = _nb(ins, False)
             f11, f12, f22 = RC.finger(zero, zero, zero, X1, X2, h); trf = 0.5 * (f11 + f22)
-            S1, S2, S3 = (np.where(near, a, 0.0) for a in _extend([G * (f11 - trf), G * f12, G * (f22 - trf)], kp, h))
+            s1, s2, s3 = G * (f11 - trf), G * f12, G * (f22 - trf)
+            if SOLID_VISC > 0:            # artificial solid viscosity eta = alpha rho c_s h (Rycroft et al. 2020)
+                from pyRMT.mac import cell_velocity_gradient
+                L11, L12, L21, L22 = cell_velocity_gradient(u, v, h, h, periodic=True)
+                eta = SOLID_VISC * RHO * cs * h
+                s1 = s1 + eta * (L11 - L22); s2 = s2 + eta * (L12 + L21); s3 = s3 + eta * (L22 - L11)
+            S1, S2, S3 = (np.where(near, a, 0.0) for a in _extend([s1, s2, s3], kp, h))
             Jm = traction_jumps(phi, S1, S2, S3, RHO * NU)
             fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
             dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
@@ -128,6 +136,8 @@ def run(Ny, mode="flag", G=4.0, t_end=8.0, cfl=0.3, log_every=0.5):
         e = np.exp(-dt * lam_u); ua = inflow(yu, t1) + (ua - inflow(yu, t1)) * e        # fringe: relax to the
         va = va * np.exp(-dt * lam_v)                                                  # inflow profile
         kw = dict(f_u=fb[0], f_v=fb[1], J2=J2, bc="channel", U_lid=0.0, conserve=False, zero_faces=(cyl_u, cyl_v))
+        if ELASTIC_IMP > 0 and flag:          # semi-implicit elastic step (pyRMT.iim.sharp_step_per)
+            kw.update(nu_imp=ELASTIC_IMP * dt * G / RHO, uv_prev=(u.copy(), v.copy()))
         if k == 0:
             for _ in range(3):
                 _, _, _, Gp = sharp_step_per(ua, va, h, h, dt, NU, RHO, None, None, phi, Jm, G_old=Gp, **kw)

@@ -345,7 +345,8 @@ def solid_side_velocity(u, v, phi, J, h, band=3.0, J2=None, periodic=False, face
 
 
 def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None, f_v=None,
-                   conserve=True, J2=None, G_old=None, bc="periodic", U_lid=0.0, zero_faces=None):
+                   conserve=True, J2=None, G_old=None, bc="periodic", U_lid=0.0, zero_faces=None,
+                   nu_imp=0.0, uv_prev=None):
     """One semi-implicit step with sharp interface jumps (periodic MAC grid, constant nu, rho).
 
     u, v (Ny, Nx): face velocities after explicit advection (and any bulk force already added).
@@ -373,11 +374,22 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
 
     zero_faces = (mask_u, mask_v): faces of an immersed rigid obstacle; the intermediate velocity is
     set to zero there after the viscous solve (direct forcing, first order at the obstacle), before
-    the projection."""
+    the projection.
+
+    nu_imp, uv_prev = (u^n, v^n): semi-implicit elastic step. Over one step the elastic stress grows by
+    about 2 mu_s dt D(u^{n+1}) (linearised, b ~ I); treating that increment implicitly adds
+    dt nu_imp Lap(u^{n+1} - u^n), nu_imp = dt mu_s / rho, to the momentum update. It is applied
+    uniformly (in the fluid it is an O(dt^2) term) so that the solves keep constant coefficients:
+    u* = H_a(r - beta u^n) + beta u^n with H_a the Helmholtz solve at a = dt (nu + nu_imp) and
+    beta = nu_imp / (nu + nu_imp), which is exactly (I - a Lap) u* = r - dt nu_imp Lap u^n for any u^n
+    satisfying the wall conditions. The jump corrections stay at the physical viscosity nu; the wall
+    inhomogeneity (moving lid or channel walls) is scaled by nu as well."""
     from pyRMT.mac import (solve_helmholtz_periodic, solve_poisson_periodic, divergence_per,
                            solve_poisson_neumann)
+    nu_s = nu + nu_imp                    # coefficient of the implicit solves
+    wscale = nu / nu_s                    # wall inhomogeneities carry the physical viscosity only
     if bc == "periodic":
-        helm_u = helm_v = lambda r: solve_helmholtz_periodic(r, lap_eig, dt * nu)
+        helm_u = helm_v = lambda r: solve_helmholtz_periodic(r, lap_eig, dt * nu_s)
         pois = lambda r: solve_poisson_periodic(r, peig)
     elif bc == "lid":
         # no-slip walls, top wall moving at U_lid: Dirichlet in both directions for both
@@ -385,18 +397,18 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
         from pyRMT.mac import _dst_solve_u, _dst_solve_v
         def helm_u(r):
             q = r[:, 1:].copy(); q[-1, :] += dt * nu * 2.0 * U_lid / dy ** 2
-            out = np.zeros_like(r); out[:, 1:] = _dst_solve_u(q, dt * nu, dx, dy); return out
+            out = np.zeros_like(r); out[:, 1:] = _dst_solve_u(q, dt * nu_s, dx, dy); return out
         def helm_v(r):
-            out = np.zeros_like(r); out[1:, :] = _dst_solve_v(r[1:, :], dt * nu, dx, dy); return out
+            out = np.zeros_like(r); out[1:, :] = _dst_solve_v(r[1:, :], dt * nu_s, dx, dy); return out
         pois = lambda r: solve_poisson_neumann(r - r.mean(), peig)
     elif bc == "channel":
         # periodic in x, no-slip walls in y moving at +U_lid (top) and -U_lid (bottom): plane shear
-        helm_u = lambda r: channel_helm_u(r, dt * nu, dx, dy, U_top=U_lid, U_bot=-U_lid)
-        helm_v = lambda r: channel_helm_v(r, dt * nu, dx, dy)
+        helm_u = lambda r: channel_helm_u(r, dt * nu_s, dx, dy, U_top=wscale * U_lid, U_bot=-wscale * U_lid)
+        helm_v = lambda r: channel_helm_v(r, dt * nu_s, dx, dy)
         pois = lambda r: channel_poisson(r, dx, dy)
     else:
-        helm_u = lambda r: _helm_freeslip(r, dt * nu, dx, dy, 1)
-        helm_v = lambda r: _helm_freeslip(r, dt * nu, dx, dy, 0)
+        helm_u = lambda r: _helm_freeslip(r, dt * nu_s, dx, dy, 1)
+        helm_v = lambda r: _helm_freeslip(r, dt * nu_s, dx, dy, 0)
         pois = lambda r: solve_poisson_neumann(r - r.mean(), peig)
     wx = bc in ("freeslip", "lid"); wy = bc in ("freeslip", "lid", "channel")
     def _wall_face(f, ax):
@@ -463,12 +475,16 @@ def sharp_step_per(u, v, dx, dy, dt, nu, rho, lap_eig, peig, phi_c, J, f_u=None,
             m = ph <= 0
             if m.any():
                 r[m] -= net / m.sum()
+    if nu_imp > 0:                         # semi-implicit elastic step (see the docstring)
+        beta = nu_imp / nu_s; up, vp = uv_prev
+    else:
+        beta = 0.0; up = vp = 0.0
     if inc:        # incremental form: old pressure gradient inside the viscous solve ...
-        us = helm_u(ru - (dt / rho) * G_old[0]) + (dt / rho) * G_old[0]
-        vs = helm_v(rv - (dt / rho) * G_old[1]) + (dt / rho) * G_old[1]
+        us = helm_u(ru - (dt / rho) * G_old[0] - beta * up) + (dt / rho) * G_old[0] + beta * up
+        vs = helm_v(rv - (dt / rho) * G_old[1] - beta * vp) + (dt / rho) * G_old[1] + beta * vp
     else:          # ... and added back, so the projection below still solves for the total pressure
-        us = helm_u(ru)
-        vs = helm_v(rv)
+        us = helm_u(ru - beta * up) + beta * up
+        vs = helm_v(rv - beta * vp) + beta * vp
     if zero_faces is not None:        # momentum removed per unit density and area, for the obstacle force
         global ZERO_FORCE
         ZERO_FORCE = (float(np.sum(us[zero_faces[0]])), float(np.sum(vs[zero_faces[1]])))

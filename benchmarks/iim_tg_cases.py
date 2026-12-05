@@ -50,6 +50,12 @@ KINK_BAND, KINK_SECOND = 3.0, True
 #   bulk        bulk-force mode of pyRMT.iim.bulk_solid_force_per
 #   isochoric   stress from the isochoric part of b
 ABL = dict(J2=True, stress_keep="nb5", xi_order=None, scheme=None, bulk="face", isochoric=True)
+# stabilisation of the explicit elastic coupling (off by default):
+#   SOLID_VISC alpha: artificial solid viscosity eta_a = alpha rho c_s h, the stress 2 eta_a D added to the
+#             solid stress (explicit; its traction enters the jump conditions), as in Rycroft et al. (2020)
+SOLID_VISC = float(os.environ.get("PYRMT_SOLID_VISC", "0"))
+#   ELASTIC_IMP theta: semi-implicit elastic step, nu_imp = theta dt (mu_s + G) / rho (pyRMT.iim.sharp_step_per)
+ELASTIC_IMP = float(os.environ.get("PYRMT_ELASTIC_IMP", "0"))
 # transport velocity of xi, psi used by cached(): "grid" or "kink"; cached under separate names
 XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
 # advected band layers of the reference map kept each step (pyRMT.functions.transport_keep_mask); 0 = re-extend
@@ -180,6 +186,11 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity=None):
             p11, p12, p22 = _extend([p11, p12, p22], _nb(ins, True), h)
             b11, b12, b22 = sym_exp(p11, p12, p22); tr = 0.5 * (b11 + b22)
             S1 += np.where(near, G * (b11 - tr), 0.0); S2 += np.where(near, G * b12, 0.0); S3 += np.where(near, G * (b22 - tr), 0.0)
+        if SOLID_VISC > 0:
+            L11, L12, L21, L22 = cell_velocity_gradient(u, v, h, h)
+            eta = SOLID_VISC * rho * cs * h; d12 = L12 + L21
+            e1, e2, e3 = _extend([eta * (L11 - L22), eta * d12, eta * (L22 - L11)], _nb(ins, False), h)
+            S1 += np.where(near, e1, 0.0); S2 += np.where(near, e2, 0.0); S3 += np.where(near, e3, 0.0)
         Jm = traction_jumps(phi, S1, S2, S3, rho * nu)
         fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode=ABL["bulk"])
         dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
@@ -187,6 +198,8 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity=None):
         J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=rho * nu, h=h) if ABL["J2"] else None
         ua, va = momentum_predictor_freeslip(u, v, 0.0, h, h, dt)
         kw_ = dict(f_u=fb[0], f_v=fb[1], J2=J2, bc="freeslip")
+        if ELASTIC_IMP > 0:
+            kw_.update(nu_imp=ELASTIC_IMP * dt * (mu_s + G) / rho, uv_prev=(u[:, :-1].copy(), v[:-1, :].copy()))
         if n == 0:
             for _ in range(3):
                 _, _, _, Gp = sharp_step_per(ua[:, :-1], va[:-1, :], h, h, dt, nu, rho, None, eig, phi, Jm, G_old=Gp, **kw_)
@@ -222,7 +235,8 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity=None):
                        + np.sum(((v[:, 1:] - v[:, :-1]) / h) ** 2)) * h * h
         hist.append(((n + 1) * dt, KE, W, area, Dt, disr, disc))
         if (n + 1) in snap_steps:
-            snaps[snap_steps[n + 1]] = dict(phi=phi.copy(), uc=uc.copy(), vc=vc.copy(), X1=X1.copy(), X2=X2.copy())
+            snaps[snap_steps[n + 1]] = dict(phi=phi.copy(), uc=uc.copy(), vc=vc.copy(), X1=X1.copy(), X2=X2.copy(),
+                                            u=u.copy(), v=v.copy())
     return np.array(hist), snaps
 
 
@@ -232,6 +246,8 @@ def cached(case, N, tau=np.inf, branch="conf"):
     tg += "" if XI_VELOCITY == "grid" else f"_{XI_VELOCITY}"
     tg += f"_keep{XI_KEEP}" if XI_KEEP else ""
     tg += "_psi" if XI_TRANSPORT == "psi" else ""
+    tg += f"_sv{SOLID_VISC:g}" if SOLID_VISC > 0 else ""
+    tg += f"_ei{ELASTIC_IMP:g}" if ELASTIC_IMP > 0 else ""
     fn = os.path.join(OUT, f"{case}{tg}_N{N}.npz")
     if os.path.isfile(fn):
         d = np.load(fn, allow_pickle=True); return d["hist"], d["snaps"].item()

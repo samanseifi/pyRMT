@@ -1687,6 +1687,9 @@ advect_semi_lagrangian_rk4 = advect_semilagrangian_rk4
 # where the centred average of the face velocities has an O(dx^2) divergence that the solid integrates
 # into a slow area change (about +0.1% over the lid-driven cavity run).
 
+PSI_FILTER = 0      # passes of a [1,2,1] x [1,2,1] filter on the interior corners of psi (0 = none)
+
+
 def streamfunction_walled(u, v, h, wall="noslip", U_top=0.0, U_bot=0.0):
     """psi at the corners of a walled MAC grid (u (Ny, Nx+1), v (Ny+1, Nx), divergence-free), with one
     ghost layer: returns psi_p (Ny+3, Nx+3), corner (j, i) at psi_p[j+1, i+1]. psi = 0 on the walls.
@@ -1695,6 +1698,11 @@ def streamfunction_walled(u, v, h, wall="noslip", U_top=0.0, U_bot=0.0):
     Ny, Nx = v.shape[0] - 1, u.shape[1] - 1
     psi = np.zeros((Ny + 1, Nx + 1))
     psi[1:, :] = h * np.cumsum(u, axis=0)                 # integrate u = dpsi/dy up each corner column
+    for _ in range(PSI_FILTER):       # smoothing psi keeps the velocity exactly divergence-free; walls fixed
+        q = psi.copy()
+        q[1:-1, 1:-1] = (4 * psi[1:-1, 1:-1] + 2 * (psi[:-2, 1:-1] + psi[2:, 1:-1] + psi[1:-1, :-2] + psi[1:-1, 2:])
+                         + psi[:-2, :-2] + psi[:-2, 2:] + psi[2:, :-2] + psi[2:, 2:]) / 16.0
+        psi = q
     p = np.zeros((Ny + 3, Nx + 3)); p[1:-1, 1:-1] = psi
     if wall == "noslip":
         p[0, 1:-1] = psi[1, :] - 2 * h * U_bot; p[-1, 1:-1] = psi[-2, :] + 2 * h * U_top
