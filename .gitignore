@@ -56,3 +56,6 @@ refs/*.pdf
 paper/*.pdf
 *:Zone.Identifier
 texput.log
+
+# Manuscript sources are kept locally, not in the repository
+paper/
