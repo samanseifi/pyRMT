@@ -34,6 +34,10 @@ NL, SCHEME = 5, "semilagrangian_cubic"
 # pyRMT.iim.solid_side_velocity); results are cached under separate names
 XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
 TAU = np.inf          # relaxation time of the solid (elastic limit in the paper's case)
+MU_S = 0.0            # equilibrium (neo-Hookean) branch, mu_s dev(F F^T); 0 in the paper's elastic case
+# standard linear solid: PYRMT_LID_SLS="mu_s,G,tau" (e.g. "0.05,0.05,1"); cached under its own name
+if os.environ.get("PYRMT_LID_SLS"):
+    MU_S, G, TAU = (float(a) for a in os.environ["PYRMT_LID_SLS"].split(","))
 # departure points of the reference map: "cell" (bicubic of the cell-averaged velocity) or "psi" (the exactly
 # divergence-free velocity of the stream function of the projected faces, pyRMT.functions.psi_velocity)
 XI_TRANSPORT = os.environ.get("PYRMT_XI_TRANSPORT", "cell")
@@ -45,6 +49,11 @@ def _nb3(ins):
         for si in (-1, 0, 1):
             g &= np.roll(np.roll(ins, sj, 0), si, 1)
     return g
+
+
+def _nb5(ins):
+    """cells whose 5-point stencil lies in the solid (as the relaxing branch's extension)"""
+    return ins & np.roll(ins, 1, 0) & np.roll(ins, -1, 0) & np.roll(ins, 1, 1) & np.roll(ins, -1, 1)
 
 
 def _extend(fields, keep, h):
@@ -103,6 +112,11 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0, snap_times=None):
                                                          dt, h, phi, TAU, wc)
         tr = 0.5 * (b11 + b22); near = phi < (NL - 1) * h
         S1 = np.where(near, G * (b11 - tr), 0.0); S2 = np.where(near, G * b12, 0.0); S3 = np.where(near, G * (b22 - tr), 0.0)
+        if MU_S > 0:                                  # equilibrium branch from the reference map
+            from pyRMT import refconf as RC
+            z = np.zeros((N, N)); f11, f12, f22 = RC.finger(z, z, z, X1, X2, h); trf = 0.5 * (f11 + f22)
+            e1, e2, e3 = _extend([MU_S * (f11 - trf), MU_S * f12, MU_S * (f22 - trf)], _nb5(ins), h)
+            S1 += np.where(near, e1, 0.0); S2 += np.where(near, e2, 0.0); S3 += np.where(near, e3, 0.0)
         Jm = traction_jumps(phi, S1, S2, S3, RHO * nu)
         fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
         dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
@@ -128,6 +142,8 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0, snap_times=None):
         from pyRMT import refconf as RC
         bw = RC.finger(p11, p12, p22, X1, X2, h)                              # stored elastic energy
         Wel = 0.5 * G * np.sum(w * RC.energy_density(*bw, w > 0)) * h * h       # (G/2)(tr b - 2 - ln det b)
+        if MU_S > 0:
+            z = np.zeros((N, N)); Wel += 0.5 * MU_S * np.sum(w * RC.energy_density(*RC.finger(z, z, z, X1, X2, h), w > 0)) * h * h
         traj.append(((k + 1) * dt, (w * Xc).sum() / w.sum(), (w * Yc).sum() / w.sum(),
                      Jc[mi].min() if mi.any() else 1.0, Jc[mi].max() if mi.any() else 1.0,
                      wa.sum() * h * h, Xc[ins].mean(), Yc[ins].mean(), Wel))
@@ -154,6 +170,10 @@ def cache_file(method, N, fac, t_end=24.0):
     """Path of the cached history; the sharp results carry the transport velocity in the name."""
     xv = "" if XI_VELOCITY == "grid" or method != "sharp" else f"_{XI_VELOCITY}"
     xv += "_psi" if (XI_TRANSPORT == "psi" and method == "sharp") else ""
+    if method == "sharp" and (MU_S > 0 or np.isfinite(TAU)):
+        xv += f"_sls{MU_S:g}-{G:g}-{TAU:g}"
+    elif method == "sharp" and G != 0.1:
+        xv += f"_G{G:g}"
     return os.path.join(OUT, f"{method}_N{N}_f{fac:g}_t{t_end:g}_gform{xv}.npy")
 
 
