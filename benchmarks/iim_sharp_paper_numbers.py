@@ -69,3 +69,11 @@ for N in (64, 128, 256):
     h, _ = T.cached('jain_rm', N); t, KE, W, A, Dt, _, dis = h.T[:7]
     tot = KE + W + np.cumsum(dis * np.diff(t, prepend=0.0)); e = np.abs(tot / tot[0] - 1)
     print(f'Casquero e_E oscillating disc N={N}: max on [0,1] {e.max():.3e} (at t={t[e.argmax()]:.2f}), at t=1 {e[-1]:.3e}')
+# ---- vortex convergence with dt ~ dx^2 (removes the first-order time error from the finest pairs)
+NS2 = [32, 64, 128, 256]; F2 = {N: V.cached('sharp', N, model='gform', dt_power=2) for N in NS2}
+D2 = [V.differences(F2[n], F2[2 * n], n) for n in NS2[:-1]]; d2 = {q: np.array([x[q] for x in D2]) for q in D2[0]}
+for q in ('vel_L2', 'vel_bulk', 'p_off', 'p_bulk'):
+    print(f'vortex dt~dx^2 {q:9s} ' + ' '.join(f'{x:.2e}' for x in d2[q]) + '  orders ' + OD(d2[q]))
+for k, nm in ((1, 'KE'), (2, 'W')):
+    e = [np.sqrt(np.mean((F2[n]['hist'][:, k] - np.interp(F2[n]['hist'][:, 0], F2[2 * n]['hist'][:, 0], F2[2 * n]['hist'][:, k])) ** 2)) for n in NS2[:-1]]
+    print(f'vortex dt~dx^2 energy {nm} time-L2 ' + ' '.join(f'{x:.2e}' for x in e) + '  orders ' + OD(np.array(e)))

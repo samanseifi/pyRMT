@@ -350,3 +350,11 @@ benchmark (Glowinski et al. 2001; Wan & Turek 2006): terminal velocity and traje
   gain); trajectory 10-30% further from Casquero; local J error twice as large. A trade-off, still
   ~25x Casquero's area error. Not adopted (would need every example rerun). Paper: Scope now states
   the interfacial-layer resolution requirement (oscillating disc mu_f 1e-3 vs 1e-2).
+- 2026-12-06, CMAME test 2a: vortex convergence with dt ~ dx^2 (N=32-256; N=256 took 52 min). On the
+  pair 128/256 (dt ~ dx -> dt ~ dx^2): velocity 9.4e-5 -> 8.8e-5 (order 1.42 -> 1.51), bulk 3.8e-5 ->
+  3.0e-5 (1.62 -> 1.93), KE time-L2 order 2.06 -> 2.00, W time-L2 2.1e-7 (0.69) -> 1.6e-7 (2.91): the
+  finest-pair stall was the time error. Pressure off the cut cells 1.3e-4 -> 3.5e-4 (order -0.19):
+  at N=128 the t=0.6 pressure moves 4.0e-4 (dt vs dt/4), 2.6e-4 (dt/4 vs dt/8), 2.3e-4 (dt vs dt/8),
+  non-monotone, smooth over the bulk -- the cut-cell crossing fluctuation (~3e-4, as in the moving-disc
+  test), which limits instantaneous pressure comparisons from N=128 on. Paper updated (convergence
+  section); numbers in iim_sharp_paper_numbers.py.
