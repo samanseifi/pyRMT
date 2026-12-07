@@ -1,7 +1,17 @@
 # pyRMT
 
+[![CI](https://github.com/samanseifi/pyRMT/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/samanseifi/pyRMT/actions/workflows/ci.yml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
+[![Python 3.10 | 3.11](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
+
 A Python code for two-dimensional incompressible fluid–structure interaction with soft, finite-strain
 and viscoelastic solids, using the reference map technique with a sharp interface.
+
+<p align="center">
+<img src="docs/img/lid_snapshots.png" width="860"/><br/>
+<em>A soft disc carried through a lid-driven cavity: the solid, its deformed reference-map grid, and the
+streamlines of the flow.</em>
+</p>
 
 ## Method
 
@@ -64,10 +74,32 @@ Results are cached under `outputs/`; a second call with the same arguments reads
 
 All drivers are in [`benchmarks/`](benchmarks/README.md).
 
-<p align="center">
-<img src="docs/img/lid_trajectory.png" width="760"/><br/>
-<em>Soft disc in the lid-driven cavity: centroid trajectory against published results.</em>
-</p>
+## Results
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/lid_trajectory.png"/><br/><b>Lid-driven cavity.</b> Centroid path of the
+soft disc against Sugiyama et al. (2011) and the converged curve of Casquero et al. (2018).</td>
+<td width="50%"><img src="docs/img/tg_disc_energy.png"/><br/><b>Disc in a Taylor–Green vortex.</b> Kinetic and
+strain energy against Jain et al. (2019), Zhao et al. (2008) and Robinson-Mosher et al. (2011).</td>
+</tr>
+<tr>
+<td><img src="docs/img/static_exact.png"/><br/><b>Exact Stokes solution.</b> A stressed ellipse: velocity and pressure
+errors fall at second order, and the pressure jump is sharp.</td>
+<td><img src="docs/img/convergence.png"/><br/><b>Spatial convergence.</b> Velocity, pressure and energies of a disc
+in a vortex, from successive grids.</td>
+</tr>
+<tr>
+<td><img src="docs/img/layer_shear.png"/><br/><b>Viscoelastic layer in oscillatory shear.</b> Against the exact
+solution, over Deborah numbers from 0.1 to 30.</td>
+<td><img src="docs/img/disc_shear.png"/><br/><b>Disc in plane shear.</b> Deformation and inclination of an elastic
+and a viscoelastic disc against the steady-state theory.</td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img src="docs/img/sls_disc_snapshots.png" width="70%"/><br/><b>Elastic and
+viscoelastic discs in a vortex.</b> A shorter relaxation time damps the rebound and slows the shape recovery.</td>
+</tr>
+</table>
 
 ## Tests
 
@@ -76,7 +108,8 @@ pytest
 ```
 
 The suite covers the operators, the solvers, the stress, the transport and the viscoelastic update.
-CI runs it on Python 3.10 and 3.11.
+GitHub Actions runs it on Python 3.10 and 3.11 for every push and pull request; the badge at the top
+shows the status of `main`.
 
 ## Limitations
 
