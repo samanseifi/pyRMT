@@ -6,7 +6,7 @@ imposed with ghost-fluid corrections (Liu, Fedkiw & Kang 2000). The corrections 
 right-hand side, so the DCT Poisson solve of the projection is unchanged, and the velocity
 correction uses the same jump-corrected face gradient.
 
-See docs/rm_iim_design.md for the plan.
+See docs/method.md for the scheme.
 """
 import numpy as np
 
