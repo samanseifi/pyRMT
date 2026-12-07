@@ -1,0 +1,344 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+
+\newcommand{\xv}{\bm{x}}
+\newcommand{\uv}{\bm{u}}
+\newcommand{\nv}{\bm{n}}
+\newcommand{\xiv}{\bm{\xi}}
+\newcommand{\Ften}{\bm{F}}
+\newcommand{\be}{\bm{b}_e}
+\newcommand{\Gt}{\bm{\mathcal{G}}}
+\newcommand{\sig}{\bm{\sigma}}
+\newcommand{\grad}{\nabla}
+\newcommand{\dive}{\nabla\!\cdot}
+\newcommand{\dev}{\operatorname{dev}}
+\newcommand{\dx}{\Delta x}
+\newcommand{\dt}{\Delta t}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\textbf{pyRMT --- Technical Manual}\\[2mm]
+\large A sharp-interface reference map technique for two-dimensional incompressible
+fluid--structure interaction with viscoelastic solids}
+\author{Saman Seifi}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This manual describes the equations, the discretisation and the implementation of pyRMT. Fluid
+and solid share one staggered grid, one velocity field and one pressure. The solid is carried by
+a transported reference map, and its traction is imposed at a sharp interface through
+immersed-interface jump conditions that enter right-hand sides only, so every solve remains a
+direct fast-transform solve. The user manual covers installation and running the code.
+\end{abstract}
+
+\tableofcontents
+
+\section{Scope}
+The code solves two-dimensional incompressible flow of a Newtonian fluid containing one deformable
+solid of the same density and viscosity. The solid is neo-Hookean, viscoelastic (a standard linear
+solid), or both. Supported domains:
+\begin{itemize}[nosep]
+\item periodic boxes;
+\item free-slip boxes;
+\item no-slip boxes with a moving lid;
+\item channels periodic in one direction between moving walls.
+\end{itemize}
+The sharp-interface solver is described here. A second, blended solver, in which the solid stress
+is smeared over a few cells, is kept for comparison (Section~\ref{sec:blended}).
+
+\section{Governing equations}
+Momentum and incompressibility hold in the whole domain $\Omega$:
+\begin{equation}
+\rho\Big(\frac{\partial\uv}{\partial t}+\uv\cdot\grad\uv\Big)=-\grad p+\mu\nabla^2\uv+\dive(\chi\,\sig_s),
+\qquad \dive\uv=0,
+\label{eq:momentum}
+\end{equation}
+with $\chi$ the indicator of the solid and $\sig_s$ its deviatoric stress. At the interface
+$\Gamma$ the velocity is continuous and the total traction $(-p\bm I+2\mu\bm D+\chi\sig_s)\nv$
+is balanced. In the sharp formulation Eq.~(\ref{eq:momentum}) is solved on each side, and the
+interface enters only through jump conditions (Section~\ref{sec:jumps}).
+
+\section{Reference map and solid}
+\subsection{Reference map}
+The reference map $\xiv(\xv,t)$ gives the position in the reference configuration of the material
+at $\xv$. It is advected with the flow,
+\begin{equation}
+\frac{\partial\xiv}{\partial t}+\uv\cdot\grad\xiv=0,
+\end{equation}
+and gives:
+\begin{itemize}[nosep]
+\item the deformation gradient $\Ften=(\grad\xiv)^{-1}$ and $J=\det\Ften$;
+\item the level set $\phi(\xv)=\phi_0(\xiv(\xv))$, where $\phi_0$ is the signed distance to the
+  undeformed solid;
+\item the interface $\Gamma=\{\phi=0\}$ with its normal $\nv=\grad\phi/|\grad\phi|$ and curvature
+  $\kappa=\dive\nv$.
+\end{itemize}
+
+\subsection{Constitutive model}
+The solid stress has two branches:
+\begin{equation}
+\sig_s=\mu_s\,\dev(\Ften\Ften^{\top})+G\,\dev\be .
+\end{equation}
+\begin{itemize}
+\item \textbf{Equilibrium branch:} incompressible neo-Hookean, with modulus $\mu_s$.
+\item \textbf{Relaxing branch:} upper-convected Maxwell, with modulus $G$ and relaxation time
+  $\tau$. Its elastic left Cauchy--Green tensor is written in the reference configuration,
+  \begin{equation}
+  \be=\Ften\,\Gt\,\Ften^{\top},\qquad \frac{d\Gt}{dt}=-\frac{1}{\tau}\big(\Gt-\bm C^{-1}\big),
+  \qquad \bm C^{-1}=\grad\xiv\,\grad\xiv^{\top}.
+  \label{eq:refconf}
+  \end{equation}
+  $\Gt$ is a material field (advected, not stretched), so the update needs no velocity gradient,
+  which is discontinuous at a sharp interface. With $e=\exp(-\dt/\tau)$, $x=\dt/\tau$ and
+  $\bm C^{-1}$ linear over the step,
+  \begin{equation}
+  \Gt^{n+1}=e\,\Gt^n+w_0\,\bm C^{-1}_n+w_1\,\bm C^{-1}_{n+1},\qquad
+  w_1=1-\frac{1-e}{x},\quad w_0=\frac{1-e}{x}-e .
+  \end{equation}
+  The weights are non-negative and sum to one, so $\Gt$ stays symmetric positive-definite for any
+  $\dt/\tau$. $\Gt$ is carried as $\log\Gt$ (\code{pyRMT/refconf.py}).
+\end{itemize}
+
+Limits: $G=0$ is a neo-Hookean solid. With $\mu_s=0$ and $\tau\to\infty$, $\Gt$ stays at the
+identity and the solid is neo-Hookean with modulus $G$.
+
+The stored energy used in the diagnostics is
+$W=\tfrac12\int\big[\mu_s(\operatorname{tr}\bm b-2-\ln\det\bm b)+G(\operatorname{tr}\be-2-\ln\det\be)\big]\,dA$,
+with $\bm b=\Ften\Ften^{\top}$.
+
+\section{Spatial discretisation}
+\subsection{Staggered grid and projection}
+A uniform MAC grid of spacing $\dx$ stores $u$ on $x$-faces, $v$ on $y$-faces, and $p$, $\xiv$,
+$\log\Gt$ and the stresses at cell centres. The projection solves
+$\nabla_h^2 q=(\rho/\dt)\,\nabla_h\cdot\uv^*$ and subtracts $(\dt/\rho)\grad_h q$, which leaves a
+discretely divergence-free velocity to round-off (\code{pyRMT/mac.py}).
+
+\subsection{Direct solvers}
+Both the pressure Poisson equation and the implicit viscous Helmholtz equation
+$(I-\dt\,\nu\nabla_h^2)\uv=\bm r$ have constant coefficients and are diagonalised by fast transforms:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+boundary & pressure & velocity \\
+\midrule
+periodic & FFT & FFT \\
+free-slip walls & DCT-II & DCT / DST by component \\
+no-slip walls, moving lid & DCT-II & DST-I (face-normal), DST-II (cell-centred) \\
+channel (periodic $\times$ walls) & FFT $\times$ DCT & FFT $\times$ DST \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The wall velocity (lid or channel walls) enters as a right-hand-side inhomogeneity. Every
+interface correction is also a right-hand-side term, so these solvers are used unchanged.
+
+\section{Time integration}
+One step from $t^n$ to $t^{n+1}$:
+\begin{enumerate}[nosep]
+\item Transport $\xiv$ and $\log\Gt$ to $t^{n+1}$ with the solid-side velocity (Section~\ref{sec:transport}),
+  and extend them beyond the solid.
+\item Evaluate the stress on the cells whose stencil lies in the solid, extend it smoothly beyond
+  the interface, and relax $\Gt$ exactly.
+\item Compute the jumps from the stress (Section~\ref{sec:jumps}).
+\item Advect the momentum explicitly: central differences, with a semi-Lagrangian fallback where
+  the central scheme would be unstable.
+\item Solve the viscous step implicitly, with the jump corrections on the right-hand side.
+\item Project, with the jump-corrected divergence and pressure gradient.
+\end{enumerate}
+The elastic force is explicit, so the step obeys $\dt\lesssim0.25\,\dx/c_s$ with
+$c_s=\sqrt{(\mu_s+G)/\rho}$, besides the advective limit. Viscosity and relaxation are implicit.
+The scheme is first order in time.
+
+\section{Sharp interface}
+\label{sec:jumps}
+\subsection{Jump conditions}
+Let $[f]=f^+-f^-$, with $+$ the fluid side and $-$ the solid side, $\nv$ pointing into the fluid,
+$\bm\tau=(-n_y,n_x)$ and $s$ the arclength.
+
+\textbf{First derivatives.} Continuity of $\uv$ makes $[\grad\uv]=\bm a\otimes\nv$ with
+$\bm a=[\partial\uv/\partial n]$, and incompressibility gives $\bm a\cdot\nv=0$. The traction
+balance gives
+\begin{equation}
+[p]=-\nv\cdot\sig_s\nv,\qquad \mu\,\bm a=(\bm I-\nv\otimes\nv)\,\sig_s\nv=g_\tau\bm\tau .
+\end{equation}
+
+\textbf{Second derivatives.} The bulk force $\dive\sig_s$ acts on the solid side only. Continuity
+of the material acceleration gives $\mu[\nabla^2\uv]=[\grad p]+\dive\sig_s$, hence
+\begin{equation}
+[\partial_np]=-\partial_sg_\tau-(\dive\sig_s)\cdot\nv,\qquad [\partial_sp]=\partial_s[p].
+\end{equation}
+For each velocity component with $A=[\partial_nu]$,
+\begin{equation}
+[u_{\tau\tau}]=\kappa A,\qquad [u_{n\tau}]=\partial_sA,\qquad [u_{nn}]=[\nabla^2u]-\kappa A,
+\end{equation}
+rotated to Cartesian components for the stencils. All jumps are evaluated at the cell centres from
+the smoothly extended stress: \code{traction\_jumps}, \code{second\_order\_jumps},
+\code{bulk\_solid\_force\_per} in \code{pyRMT/iim.py}, assembled by \code{interface\_jumps} in
+\code{pyRMT/sharp.py}.
+
+\subsection{Corrected stencils}
+Consider a grid line with points $k$ and $k+1$ on opposite sides, the crossing at
+$x_k+\theta\dx$ with $\theta=\phi_k/(\phi_k-\phi_{k+1})$, and $g$, $g_2$ the right-minus-left
+jumps of $\partial_xu$ and $\partial_x^2u$.
+
+\textbf{Viscous term.} The five-point Laplacian at $k$ and $k+1$ is corrected by
+\begin{equation}
+\delta_k=-\frac{g(1-\theta)}{\dx}-\frac{g_2(1-\theta)^2}{2},\qquad
+\delta_{k+1}=-\frac{g\theta}{\dx}+\frac{g_2\theta^2}{2},
+\end{equation}
+which is exact for a continuous, piecewise-quadratic field (\code{laplacian\_jump\_correction}).
+
+\textbf{Pressure gradient.} With $j_0$ and $j_1$ the jumps of $p$ and $\partial_xp$, the face
+between the two centres takes the one-sided gradient of its own side:
+\begin{equation}
+\partial_xp\big|_{\rm face}=\frac{p_{k+1}-p_k-j_0+j_1\theta\dx}{\dx}\ \ (\theta<\tfrac12),\qquad
+\frac{p_{k+1}-p_k-j_0-j_1(1-\theta)\dx}{\dx}\ \ (\theta\ge\tfrac12).
+\end{equation}
+
+\textbf{Divergence.} In a cut cell, the face difference is corrected to the one-sided derivative on
+the side of the cell centre: by $+g\theta-\tfrac12g_2\theta^2\dx$ if the centre is on the right
+side, and $-g(1-\theta)-\tfrac12g_2(1-\theta)^2\dx$ otherwise
+(\code{divergence\_jump\_correction\_per}). The side of each cell is decided once, from $\phi$ at
+its centre, for both directions. Deciding it separately in $x$ and $y$ makes a moving interface
+produce pressure noise.
+
+\subsection{Incremental projection}
+The old jump-corrected pressure gradient is subtracted inside the viscous solve and added back
+before the projection. This keeps the intermediate velocity continuous across $\Gamma$ up to
+$O(\dt^2)$. Faces that the interface swept during the step have their stored gradient moved to the
+new side with $[\grad p]$. All of this is \code{sharp\_step\_per}.
+
+\section{Transport of the solid fields}
+\label{sec:transport}
+\begin{itemize}
+\item \textbf{Advection.} An RK4 semi-Lagrangian backtrace, with bicubic (Catmull--Rom)
+  interpolation clipped to the stencil range. Near walls the field gets two ghost layers by odd
+  reflection, which is exact for a linear field (\code{advect\_reference\_map}).
+\item \textbf{Extension.} After each step the fields are extended $N_L=5$ layers beyond the solid,
+  layer by layer, by a weighted least-squares quadratic fit: a $9\times9$ window with Gaussian
+  weights of radius three cells (\code{extrapolate\_reference\_map}). The order matters for the
+  transport as a whole, because every cell the solid moves into takes its value from the
+  extension: a plane fit makes the interface lag at first order.
+\item \textbf{Transport velocity.} The grid velocity has a kink at $\Gamma$, and interpolating
+  through it makes a strongly strained solid lose area. Within three cells outside the solid, the
+  transport uses the solid velocity continued across the interface with the known jumps,
+  \begin{equation}
+  \uv_s=\uv-d\,[\partial_n\uv]-\tfrac12d^2[\partial_n^2\uv],
+  \end{equation}
+  with $d$ the distance to $\Gamma$ (\code{solid\_side\_velocity}). This Taylor continuation holds
+  only within the viscous layer at the interface. Only its values in the first cell outside the
+  solid enter the transport of the solid.
+\end{itemize}
+
+\section{Optional stabilisation and variants}
+These options are off by default; they are selected by environment variables (user manual).
+\begin{itemize}
+\item \textbf{Artificial solid viscosity} $\eta_a=\alpha\rho c_s\dx$. The stress $2\eta_a\bm D$ is
+  added to the solid stress, so its traction enters the jump conditions. It suppresses the
+  grid-scale growth of the explicit coupling when $c_s\dx/\nu$ is large; $\alpha=0.4$ is enough in
+  the tests.
+\item \textbf{Semi-implicit elastic increment:} $\dt\,\nu_e\nabla^2(\uv^{n+1}-\uv^n)$ with
+  $\nu_e=\theta\dt(\mu_s+G)/\rho$, applied uniformly so the solves keep constant coefficients
+  (\code{nu\_imp} in \code{sharp\_step\_per}). It is consistent but does not cure the grid-scale
+  growth, which does not depend on the step.
+\item \textbf{Divergence-free transport:} departure points traced through the derivatives of a
+  Catmull--Rom interpolant of the discrete stream function, a velocity that is divergence-free
+  at every point (\code{advect\_semilagrangian\_psi}).
+\item \textbf{Kept band layers:} the advected values in the first band layers are kept instead of
+  re-extended. Experimental; unstable at low viscosity.
+\end{itemize}
+
+\section{The blended solver}
+\label{sec:blended}
+The solid stress is weighted by a smoothed Heaviside $1-H_\epsilon(\phi)$ of half-width two cells,
+and its divergence is applied as a body force on the faces (\code{solid\_force\_faces}). The
+interface needs no special treatment, but every interface quantity is first order, and the
+pressure near the interface converges at about half order. The drivers \code{mac\_*.py} and
+\code{iim\_lid\_disc.py} (method \code{blended}) use it, for the comparison with the sharp solver.
+
+\section{Verification}
+The repository contains the following checks:
+\begin{itemize}
+\item \textbf{Unit tests} of the operators, the solvers, the projection, the stress, the transport
+  and the viscoelastic update (\code{tests/}).
+\item \textbf{Regression tests:} eight short runs of the sharp drivers against recorded values.
+\item \textbf{Exact steady Stokes solutions} with a stressed inclusion, also next to a wall.
+\item \textbf{An exact time-periodic solution:} a viscoelastic layer in oscillatory shear.
+\item \textbf{Grid convergence} of a disc in a vortex, from successive grids.
+\item \textbf{Transport tests:} rigid rotation and the time-reversed single vortex.
+\item \textbf{Galilean invariance.}
+\item \textbf{Literature benchmarks:}
+  \begin{itemize}[nosep]
+  \item the disc in a Taylor--Green vortex of Jain et al.\ and Zhao et al.;
+  \item the soft disc in a lid-driven cavity of Sugiyama et al.\ and Casquero et al.;
+  \item the steady state of elastic and viscoelastic discs in plane shear.
+  \end{itemize}
+\end{itemize}
+The drivers are listed in \code{benchmarks/README.md}.
+
+\section{Limitations}
+\begin{itemize}
+\item \textbf{Scope.} Two-dimensional; one body; equal density and viscosity in solid and fluid.
+  A contrast makes the interface conditions implicit in the velocity.
+\item \textbf{Time accuracy.} First order in time.
+\item \textbf{Explicit elastic force.} It limits the step to $\dt\lesssim\dx/c_s$. The coupling
+  also needs grid-scale damping, with $c_s\dx/\nu$ below a threshold of order ten unless the
+  artificial solid viscosity is used.
+\item \textbf{Resolution.} The grid must resolve:
+  \begin{itemize}[nosep]
+  \item the gap between the interface and a wall, at least two cells;
+  \item the curvature of the interface, since radii of one or two cells are unstable;
+  \item the viscous layer that carries the solid's shear traction into the fluid.
+  \end{itemize}
+\item \textbf{Stretch.} Very large stretches defeat the extension of $\xiv$.
+\item \textbf{Area conservation.} The solid area is not conserved exactly. Its drift decreases
+  with the grid and comes from the extension of $\xiv$.
+\end{itemize}
+
+\section{Module map}
+\begin{center}
+\begin{tabular}{@{}lp{0.68\linewidth}@{}}
+\toprule
+module & contents \\
+\midrule
+\code{pyRMT/mac.py} & MAC grid, divergence and gradients, projection, Poisson and Helmholtz solvers (FFT, DCT, DST), momentum predictors \\
+\code{pyRMT/iim.py} & sharp interface: traction and second-order jumps, corrected Laplacian, divergence and pressure gradient, solid-side velocity, the sharp step \code{sharp\_step\_per} \\
+\code{pyRMT/sharp.py} & helpers shared by the drivers: \code{extend}, \code{interior\_mask}, \code{gform\_update}, \code{interface\_jumps} \\
+\code{pyRMT/functions.py} & transport (semi-Lagrangian, stream-function), least-squares extension, solid stress, smoothed Heaviside; also legacy routines of the earlier collocated solver \\
+\code{pyRMT/refconf.py} & relaxing branch in the reference configuration: $\bm C^{-1}$, exact relaxation, $\be$, energy density \\
+\code{pyRMT/viscoelastic.py} & matrix log/exp, log-conformation update (blended solver) \\
+\code{pyRMT/interpolators.py} & bilinear and bicubic interpolation \\
+\code{pyRMT/output.py} & energy diagnostics and output \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{References}
+\begin{enumerate}[nosep,label={[\arabic*]}]
+\item K.~Kamrin, C.~H. Rycroft, J.-C. Nave, Reference map technique for finite-strain elasticity
+  and fluid--solid interaction, J.~Mech.\ Phys.\ Solids 60 (2012) 1952--1969.
+\item B.~Valkov, C.~H. Rycroft, K.~Kamrin, Eulerian method for multiphase interactions of soft
+  solid bodies in fluids, J.~Appl.\ Mech.\ 82 (2015) 041011.
+\item S.~S. Jain, K.~Kamrin, A.~Mani, A conservative and non-dissipative Eulerian formulation for
+  the simulation of soft solids in fluids, J.~Comput.\ Phys.\ 399 (2019) 108922.
+\item C.~H. Rycroft, C.-H. Wu, Y.~Yu, K.~Kamrin, Reference map technique for incompressible
+  fluid--structure interaction, J.~Fluid Mech.\ 898 (2020) A9.
+\item Z.~Li, M.-C. Lai, The immersed interface method for the Navier--Stokes equations with
+  singular forces, J.~Comput.\ Phys.\ 171 (2001) 822--842.
+\item K.~Sugiyama, S.~Ii, S.~Takeuchi, S.~Takagi, Y.~Matsumoto, A full Eulerian finite difference
+  approach for solving fluid--structure coupling problems, J.~Comput.\ Phys.\ 230 (2011) 596--627.
+\item H.~Casquero, Y.~J. Zhang, C.~Bona-Casas, L.~Dalcin, H.~Gomez, Non-body-fitted
+  fluid--structure interaction: divergence-conforming B-splines, fully-implicit dynamics, and
+  variational formulation, J.~Comput.\ Phys.\ 374 (2018) 625--653.
+\end{enumerate}
+
+\end{document}

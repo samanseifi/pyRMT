@@ -20,7 +20,7 @@ from pyRMT.mac import momentum_predictor_freeslip, poisson_eigs_neumann, cell_ve
 from pyRMT.functions import extrapolate_reference_map, advect_reference_map, advance_conformation, solid_cauchy_stress
 from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
-from iim_vortex_disc import _extend, _nb, NL, SCHEME
+from pyRMT.sharp import extend as _extend, interior_mask as _nb, NL, SCHEME
 from iim_tg_cases import _FFt
 
 

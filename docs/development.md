@@ -5,6 +5,8 @@
 | Path | Contents |
 |---|---|
 | `pyRMT/` | the library: grid operators and solvers (`mac.py`), sharp-interface corrections (`iim.py`), transport, extension and stress (`functions.py`), relaxing branch (`refconf.py`, `viscoelastic.py`), interpolation |
+| `examples/` | a minimal, self-contained simulation (printed in the user manual and run by the tests) |
+| `docs/` | `method.md`, this page, and the technical and user manuals (LaTeX: `latexmk -pdf <name>.tex`) |
 | `benchmarks/` | case drivers, one per validation problem (see `benchmarks/README.md`); `_plotstyle.py` and reference curves in `benchmarks/data/` |
 | `data/` | digitised reference curves from the literature |
 | `scripts/paper/` | figure and number scripts for the accompanying paper |

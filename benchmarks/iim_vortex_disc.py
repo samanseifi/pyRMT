@@ -30,53 +30,13 @@ from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, ad
                              solid_cauchy_stress, smoothed_heaviside)
 from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
+from pyRMT.sharp import NL, SCHEME, gform_update, extend as _extend, interior_mask as _nb   # shared step helpers
 
 P = dict(R=0.15, x0=0.5, y0=0.7, mu_f=0.01, U0=0.3, G=0.1, rho=1.0)
 OUT = os.path.join(ROOT, "outputs", "iim_vortex")
-NL, SCHEME = 5, "semilagrangian_cubic"
 # transport velocity of xi, psi: "grid" or "kink" (pyRMT.iim.solid_side_velocity); cached under separate names
 XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
 P1_TRACTION, P1_LAPCORR, P1_PICARD = True, True, 4          # diagnostics switches of the viscosity-contrast terms
-
-
-def _extend(fields, keep, h):
-    """Smooth extension of cell fields from the cells in `keep` to NL layers around them."""
-    pg = np.where(keep, -1.0, 1.0); out = []
-    for k in range(0, len(fields), 2):
-        a = fields[k]; b = fields[k + 1] if k + 1 < len(fields) else np.zeros_like(a)
-        ea, eb = extrapolate_reference_map(a * keep, b * keep, pg, h, h, NL)
-        out += [ea, eb]
-    return out[:len(fields)]
-
-
-def _nb(ins, corners):
-    g = ins & np.roll(ins, 1, 0) & np.roll(ins, -1, 0) & np.roll(ins, 1, 1) & np.roll(ins, -1, 1)
-    if corners:
-        for sj in (1, -1):
-            for si in (1, -1):
-                g &= np.roll(np.roll(ins, sj, 0), si, 1)
-    return g
-
-
-def gform_update(p11, p12, p22, X1o, X2o, X1, X2, uc, vc, Xg, Yg, dt, h, phi, tau, wc):
-    """One step of the relaxing branch in the reference configuration (pyRMT.refconf): advect
-    psi = log G (and log C^{-1} of the start of the step), relax exactly toward C^{-1}, extend from
-    the cells whose 5-point stencil is solid, and return psi and the extended b_e = F G F^T.
-    X1o, X2o: the reference map before this step's advection; X1, X2, phi: after it."""
-    from pyRMT import refconf as RC
-    from pyRMT.viscoelastic import sym_exp, sym_log
-    ins = phi <= 0; kp = _nb(ins, False)
-    p11, p12, p22 = advance_conformation(p11, p12, p22, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc, NL)
-    if np.isfinite(tau):
-        lc = sym_log(*RC.cinv(X1o, X2o, h))
-        lc = [advect_reference_map(c, uc, vc, Xg, Yg, dt, h, h, phi, SCHEME, wc) for c in lc]
-        q11, q12, q22 = RC.relax(p11, p12, p22, sym_exp(*lc), RC.cinv(X1, X2, h), tau, dt)
-        p11 = np.where(kp, q11, p11); p12 = np.where(kp, q12, p12); p22 = np.where(kp, q22, p22)
-    p11, p12, p22 = _extend([p11, p12, p22], kp, h)
-    b11, b12, b22 = RC.finger(p11, p12, p22, X1, X2, h)
-    braw = (b11, b12, b22)
-    b11, b12, b22 = _extend([b11, b12, b22], kp, h)
-    return p11, p12, p22, (b11, b12, b22), braw
 
 
 def run_sharp(N, t_end, model="logconf", tau=np.inf, dt_scale=1.0, history=False, eta_s=None):

@@ -13,7 +13,7 @@ import numpy as np, iim_tg_cases as T
 from scipy.ndimage import map_coordinates
 from pyRMT.functions import solid_cauchy_stress
 from pyRMT.iim import traction_jumps, second_order_jumps, solid_side_velocity
-from iim_vortex_disc import _extend, _nb, NL
+from pyRMT.sharp import extend as _extend, interior_mask as _nb, NL
 N = int(sys.argv[1])
 for mu in [float(a) for a in sys.argv[2:]]:
     c = dict(T.CASES['jain_rm'], mu_f=mu, t_end=0.2, snaps=(0.025, 0.05, 0.1, 0.2)); T.CASES['probe'] = c

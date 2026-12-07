@@ -59,3 +59,12 @@ texput.log
 
 # Manuscript sources are kept locally, not in the repository
 paper/
+
+# LaTeX build files of the manuals
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+docs/*.fls
+docs/*.fdb_latexmk
+docs/*.pdf

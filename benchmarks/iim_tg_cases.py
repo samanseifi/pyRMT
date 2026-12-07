@@ -30,7 +30,7 @@ from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, ad
                              solid_cauchy_stress, smoothed_heaviside)
 from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp, sym_log
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
-from iim_vortex_disc import _extend, _nb, NL, SCHEME
+from pyRMT.sharp import interface_jumps, extend as _extend, interior_mask as _nb, NL, SCHEME
 
 CASES = dict(
     jain=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=0.0, G=1.0, t_end=1.0, snaps=()),
@@ -191,11 +191,7 @@ def run(case, N, tau=np.inf, dt_scale=1.0, branch="conf", xi_velocity=None):
             eta = SOLID_VISC * rho * cs * h; d12 = L12 + L21
             e1, e2, e3 = _extend([eta * (L11 - L22), eta * d12, eta * (L22 - L11)], _nb(ins, False), h)
             S1 += np.where(near, e1, 0.0); S2 += np.where(near, e2, 0.0); S3 += np.where(near, e3, 0.0)
-        Jm = traction_jumps(phi, S1, S2, S3, rho * nu)
-        fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode=ABL["bulk"])
-        dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
-        dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
-        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=rho * nu, h=h) if ABL["J2"] else None
+        Jm, fb, J2 = interface_jumps(phi, S1, S2, S3, rho * nu, h, bulk_mode=ABL["bulk"], second=ABL["J2"])
         ua, va = momentum_predictor_freeslip(u, v, 0.0, h, h, dt)
         kw_ = dict(f_u=fb[0], f_v=fb[1], J2=J2, bc="freeslip")
         if ELASTIC_IMP > 0:
