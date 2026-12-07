@@ -1,7 +1,7 @@
 """Save lid snapshots (phi, X1, X2) through the first lid passage, for the area measurement of
 lid_area_outline.py. Run from the repository root:
-    python benchmarks/diag/lid_area_snaps.py <N> <output dir> grid kink
-    python benchmarks/diag/lid_area_outline.py <output dir>/lid<N>_grid.npz <output dir>/lid<N>_kink.npz
+    python scripts/diag/lid_area_snaps.py <N> <output dir> grid kink
+    python scripts/diag/lid_area_outline.py <output dir>/lid<N>_grid.npz <output dir>/lid<N>_kink.npz
 """
 import sys, warnings; warnings.filterwarnings('ignore'); sys.path.insert(0, 'benchmarks')
 import numpy as np, iim_lid_disc as L

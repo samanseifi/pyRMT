@@ -4,7 +4,7 @@
   p4       4th-order face-to-centre interpolation
   p4s5     p4, then [-1,8,18,8,-1]/32 along the other direction: zero centred divergence
 Prints the distance to Casquero, the area change and where in the reference disc it sits.
-Usage: python benchmarks/diag/lid_transport_velocity_variants.py <N> <mode> <out.npy> [band = 3] [t_end = 8]
+Usage: python scripts/diag/lid_transport_velocity_variants.py <N> <mode> <out.npy> [band = 3] [t_end = 8]
 Result at N = 128, t <= 24 (2026-12-03): kink 3.97e-4 / +0.31%; divfree 6.98e-4 / +0.07%; p4 3.36e-4 /
 +0.45%; p4s5 4.57e-4 / +0.38%. No variant improves both; the paper keeps the face average.
 """

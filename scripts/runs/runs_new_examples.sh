@@ -1,7 +1,7 @@
 #!/bin/bash
 # New examples of the sharp paper (2026-12-03): layered oscillatory shear (exact solution) and the
 # (visco)elastic disc in plane shear. One job at a time, low priority; every run is cached.
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../.." || exit 1
 export NUMBA_NUM_THREADS=2 OMP_NUM_THREADS=2
 LOG=${LOG:-outputs/runs_new_examples.log}; mkdir -p outputs
 r() { echo "[$(date +%H:%M)] $*" >> "$LOG"; nice -n 19 "$@" 2>&1 | grep -E "^shear|^layer|non-finite|Error|Traceback" >> "$LOG"; }

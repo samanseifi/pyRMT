@@ -9,7 +9,7 @@ Variants:
   plane    : the same with the plane-fit extension
   nocut    : xi transported everywhere, never masked or extended (the transport alone)
 Reports the area change at T/2 and T, and the final shape error (max |phi| on the initial interface).
-Usage: python benchmarks/diag/area_transport.py [lam=1.8]
+Usage: python scripts/diag/area_transport.py [lam=1.8]
 """
 import os, sys
 import numpy as np

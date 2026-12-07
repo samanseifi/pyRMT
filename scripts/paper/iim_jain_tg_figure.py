@@ -3,14 +3,15 @@ energy of the sharp-interface runs (iim_tg_cases.py, case jain_rm: neo-Hookean m
 reference map) at N = 128 (the resolution of the references), against Jain et al., Zhao et al. and Robinson-Mosher et al.
 (curves extracted from Jain et al. Fig. 14b, benchmarks/data/jain2019_fig14b_*.csv; bin-averaged and
 PCHIP-smoothed as in disc_tg_energy_figure.py). Writes <png>.
-Usage: python benchmarks/iim_jain_tg_figure.py <png>
+Usage: python scripts/paper/iim_jain_tg_figure.py <png>
 """
 import os, sys
 import numpy as np
 from scipy.interpolate import PchipInterpolator
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repository root
+HERE = os.path.join(ROOT, "benchmarks"); sys.path[:0] = [ROOT, HERE]
 from iim_tg_cases import cached
-DD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+DD = os.path.join(HERE, "data")
 
 
 def smooth(t, y, n=400):

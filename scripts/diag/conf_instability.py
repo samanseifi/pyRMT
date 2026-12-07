@@ -9,12 +9,12 @@
              u_s = u - d [du/dn] (d = phi/|grad phi|, the jump from the previous step's traction)
 Records per step: KE, W, max|psi| in the interior (phi < -3h) and in the band (-3h <= phi),
 the grid-scale content of psi (max |psi - 3x3 mean| over the solid) and |psi - log(FF^T)|.
-Usage: python benchmarks/diag/conf_instability.py <variant> [N=64] [t_end=0.4]
+Usage: python scripts/diag/conf_instability.py <variant> [N=64] [t_end=0.4]
 """
 import os, sys
 import numpy as np
 from scipy import ndimage as ndi
-HERE = os.path.dirname(os.path.abspath(__file__)); B = os.path.dirname(HERE); ROOT = os.path.dirname(B)
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); B = os.path.join(ROOT, "benchmarks")
 sys.path.insert(0, ROOT); sys.path.insert(0, B)
 from pyRMT.mac import momentum_predictor_freeslip, poisson_eigs_neumann, cell_velocity_gradient
 from pyRMT.functions import extrapolate_reference_map, advect_reference_map, advance_conformation, solid_cauchy_stress

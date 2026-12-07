@@ -2,7 +2,7 @@
 
 Separates the residual of the fluid scheme and of the diagnostic (KE + W + int dissipation) from
 the part caused by the interface: with mu_s = G = 0 the disc is a passive fluid region.
-Usage: python benchmarks/diag/tg_budget_fluid.py N
+Usage: python scripts/diag/tg_budget_fluid.py N
 """
 import os, sys, warnings; warnings.filterwarnings('ignore')
 HERE = os.path.dirname(os.path.abspath(__file__))

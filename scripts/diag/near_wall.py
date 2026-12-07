@@ -1,11 +1,11 @@
 """Reproduction of the near-wall failure: a soft disc a given number of cells from the bottom wall of
 the sheared channel (iim_ring_shear machinery with RI = 0). Unit-height channel 2 x 1, walls at +-1,
 mu = 0.1, G = 1. Reports, per initial gap, whether the run survives to t_end and the minimum gap.
-Usage: python benchmarks/diag/near_wall.py <Ny> <gap cells ...>
+Usage: python scripts/diag/near_wall.py <Ny> <gap cells ...>
 """
 import os, sys
 import numpy as np
-HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "benchmarks")); sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 import iim_ring_shear as R
 
 

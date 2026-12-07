@@ -8,13 +8,13 @@
                        Casquero et al. (2018), Sugiyama et al. (2011) 1024^2 and Jain et al. (2019) 128^2
   lid_snapshots.png    lid-driven soft disc, sharp N = 192: interface, deformed reference-map grid,
                        streamlines coloured by speed (cached snapshots of iim_lid_snapshots.py)
-Usage: python benchmarks/iim_sharp_paper_figures.py <outdir> [which ...]
+Usage: python scripts/paper/iim_sharp_paper_figures.py <outdir> [which ...]
 """
 import os, sys
 import numpy as np
 from scipy import ndimage as ndi
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repository root
+HERE = os.path.join(ROOT, "benchmarks"); sys.path[:0] = [ROOT, HERE]
 CS = "red"
 FIG2, FIG1, LEG = (10.0, 4.2), (5.2, 4.2), 11      # standard sizes of two- and one-panel figures; legend font
 OD = lambda e: " ".join(f"{np.log2(e[i] / e[i + 1]):.2f}" for i in range(len(e) - 1))

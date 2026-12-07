@@ -1,10 +1,10 @@
 """Numbers quoted in the sharp-interface paper (lid, vortex convergence, disc-in-vortex cases), from the
 cached runs of the transport set by PYRMT_XI_VELOCITY (default kink; grid = the uncorrected velocity).
-Run benchmarks/reruns_kink.sh first. Usage: python benchmarks/iim_sharp_paper_numbers.py
+Run scripts/runs/reruns_kink.sh first. Usage: python scripts/paper/iim_sharp_paper_numbers.py
 """
 import os, sys, warnings; warnings.filterwarnings('ignore')
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE); sys.path.insert(0, ROOT); os.chdir(ROOT)
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repository root
+HERE = os.path.join(ROOT, "benchmarks"); sys.path[:0] = [ROOT, HERE]; os.chdir(ROOT)
 import numpy as np
 from scipy.spatial import cKDTree
 import iim_lid_disc as L, iim_vortex_disc as V, iim_tg_cases as T

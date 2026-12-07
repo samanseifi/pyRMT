@@ -1,11 +1,12 @@
 """Temporal self-convergence of the sharp scheme on the lid-driven soft disc (N=96, t<=1.5):
 runs of iim_lid_disc.py at 8, 4, 2, 1 and 1/2 times the explicit step; the maximum time-matched
 centroid difference between successive steps, and its order. Writes <png>.
-Usage: python benchmarks/iim_lid_temporal.py <png>
+Usage: python scripts/paper/iim_lid_temporal.py <png>
 """
 import os, sys
 import numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repository root
+HERE = os.path.join(ROOT, "benchmarks"); sys.path[:0] = [ROOT, HERE]
 from iim_lid_disc import cached
 
 if __name__ == "__main__":

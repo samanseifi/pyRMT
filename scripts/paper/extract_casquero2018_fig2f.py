@@ -9,13 +9,13 @@ x 0.2..0.8 and y 0.45..1.25. The legend lies above y = 0.9 and is dropped.
 Writes data/Casquero2018_fig2f_<curve>.csv (cx, cy, no time stamps):
   dcib1024   their converged DCIB curve, 1024^2 elements, to t = 50 (dotted line: gaps of up to 0.015)
   sugiyama1024, sugiyama256, sugiyama64   Sugiyama et al. (2011) data that Sugiyama supplied to them (markers)
-Usage: python benchmarks/extract_casquero2018_fig2f.py <casquero2018.pdf>
+Usage: python scripts/paper/extract_casquero2018_fig2f.py <casquero2018.pdf>
 """
 import os, sys
 import numpy as np
 import fitz
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 X = lambda px: 0.2 + (px - 308.8) * 0.6 / (474.4 - 308.8)
 Y = lambda py: 0.45 + (504.5 - py) * 0.8 / (504.5 - 393.6)
 LINES = {(0.0, 0.5, 0.5): "dcib1024"}

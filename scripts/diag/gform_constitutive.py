@@ -7,7 +7,7 @@ b_e = F G F^T, dG/dt = -(G - C^{-1})/tau, C^{-1} = F^{-1} F^{-T}. Two exact-expo
 Both are convex combinations of SPD tensors (weights >= 0, summing to one), so G stays SPD for any
 dt/tau. Checked against the analytic UCM solutions: startup of simple shear (sigma_xy and N1),
 step-strain relaxation, and the transient of planar extension.
-Usage: python benchmarks/diag/gform_constitutive.py
+Usage: python scripts/diag/gform_constitutive.py
 """
 import numpy as np
 

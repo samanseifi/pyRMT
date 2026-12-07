@@ -5,7 +5,7 @@ At saved times: (1) per band layer (distance d from the interface in cells) the 
 correction against the flow speed, and the largest corrected speed; (2) the tangential velocity along
 the interface normal at the 45-degree point (largest shear traction), raw and corrected, with the
 imposed slope jump a = [du_t/dn] and the viscous length sqrt(nu t).
-Usage: python benchmarks/diag/kink_validity.py N mu [mu ...]"""
+Usage: python scripts/diag/kink_validity.py N mu [mu ...]"""
 import os, sys, warnings; warnings.filterwarnings('ignore')
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, 'benchmarks')); sys.path.insert(0, ROOT)

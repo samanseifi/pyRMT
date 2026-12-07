@@ -6,12 +6,12 @@
   disc_shear.png   (visco)elastic disc in plane shear: Taylor deformation and inclination against Ca
                    (elastic) and Wi (standard linear solid, Ca_eq = 0.2 and 0.4), with the unbounded
                    steady-state theory; two confinements 2R/H = 1/8 (main) and 1/4
-Runs: benchmarks/runs_new_examples.sh. Usage: python benchmarks/iim_shear_figures.py <outdir>
+Runs: scripts/runs/runs_new_examples.sh. Usage: python scripts/paper/iim_shear_figures.py <outdir>
 """
 import os, sys, glob
 import numpy as np
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
-sys.path.insert(0, ROOT); sys.path.insert(0, HERE)
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repository root
+HERE = os.path.join(ROOT, "benchmarks"); sys.path[:0] = [ROOT, HERE]
 FIG2, LEG = (10.0, 4.2), 11
 
 

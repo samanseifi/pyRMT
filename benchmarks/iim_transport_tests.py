@@ -14,7 +14,7 @@ quadratic least-squares fit (NL = 5 layers); the interface is the zero level of 
             returns to its initial shape at t = T. T = 2 (largest stretch 4.9) converges at second
             order; T = 8 (stretch 20) fails: past a stretch of ~5 at N = 64 (6.7 at N = 128) the
             extension errors, magnified by the stretch, put solid values of xi in fluid cells and
-            the solid spreads (benchmarks/diag/vortex_breakdown.py, vortex_xi_error.py,
+            the solid spreads (scripts/diag/vortex_breakdown.py, vortex_xi_error.py,
             vortex_stretch.py; a guard that admits new solid cells only next to the old ones,
             vortex_guard.py, does not help).
 Shape error after the cycle: E = int |chi - chi_exact| dA divided by the exact perimeter, chi from

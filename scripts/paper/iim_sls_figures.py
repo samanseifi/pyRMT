@@ -2,11 +2,12 @@
 interface (runs of iim_tg_cases.py, N=128): stored elastic energy for tau = 1e3, 1, 1/4 with the
 neo-Hookean (mu_s = 2) check, and snapshots of the tau = 1 disc.
 Writes <outdir>/sharp_sls_energy.png and <outdir>/sharp_ve_snapshots.png.
-Usage: python benchmarks/iim_sls_figures.py <outdir>
+Usage: python scripts/paper/iim_sls_figures.py <outdir>
 """
 import os, sys
 import numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # repository root
+HERE = os.path.join(ROOT, "benchmarks"); sys.path[:0] = [ROOT, HERE]
 from iim_tg_cases import cached
 
 if __name__ == "__main__":
