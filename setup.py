@@ -5,6 +5,7 @@ setup(
     version='0.1',
     description='Reference Map Technique utilities',
     author='Saman Seifi',
+    license='BSD-3-Clause',
     packages=find_packages(),  # Automatically finds pyRMT/
     install_requires=[
         'numpy',
