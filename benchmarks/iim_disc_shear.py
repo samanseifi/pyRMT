@@ -27,7 +27,7 @@ sys.path.insert(0, ROOT); sys.path.insert(0, HERE)
 from pyRMT.functions import extrapolate_reference_map, advect_reference_map, smoothed_heaviside
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps, solid_side_velocity
 from pyRMT import refconf as RC
-from iim_vortex_disc import _extend, _nb, gform_update, NL, SCHEME
+from pyRMT.sharp import extend as _extend, interior_mask as _nb, gform_update, NL, SCHEME
 
 LX, LY, R, XC, YC = 2.0, 1.0, 0.125, 1.0, 0.5
 U, MU, RHO = 0.5, 0.1, 1.0; GDOT = 2.0 * U / LY

@@ -30,7 +30,7 @@ from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, ad
                              solid_cauchy_stress, smoothed_heaviside)
 from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp, sym_log
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
-from iim_vortex_disc import _extend, _nb, NL, SCHEME
+from pyRMT.sharp import extend as _extend, interior_mask as _nb, NL, SCHEME
 
 CASES = dict(
     jain=dict(R=0.2, mu_f=1e-3, psi0=0.05, kw=2, mu_s=0.0, G=1.0, t_end=1.0, snaps=()),

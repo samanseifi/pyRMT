@@ -28,7 +28,7 @@ from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, seco
 from pyRMT import refconf as RC
 from pyRMT.viscoelastic import sym_log
 from pyRMT.viscoelastic import sym_exp
-from iim_vortex_disc import _nb, NL, SCHEME
+from pyRMT.sharp import interior_mask as _nb, NL, SCHEME
 
 A, B, RHO, MU_F, U0, OMEGA, NX = 0.23, 0.77, 1.0, 0.1, 1.0, 2.0 * np.pi, 16
 CASES = dict(elastic=dict(mu_s=0.5, G=0.0, tau=np.inf),                    # neo-Hookean

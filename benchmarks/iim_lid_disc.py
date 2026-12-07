@@ -25,11 +25,10 @@ from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, ad
                              smoothed_heaviside)
 from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
-from iim_vortex_disc import gform_update
+from pyRMT.sharp import NL, SCHEME, gform_update, extend as _extend, interior_mask
 
 X0, Y0, R, MU_F, G, U_LID, RHO = 0.6, 0.5, 0.2, 0.01, 0.1, 1.0, 1.0
 OUT = os.path.join(ROOT, "outputs", "iim_lid")
-NL, SCHEME = 5, "semilagrangian_cubic"
 # transport velocity of xi, psi: "grid" (interpolated grid velocity) or "kink" (solid-side continuation,
 # pyRMT.iim.solid_side_velocity); results are cached under separate names
 XI_VELOCITY = os.environ.get("PYRMT_XI_VELOCITY", "kink")
@@ -41,27 +40,6 @@ if os.environ.get("PYRMT_LID_SLS"):
 # departure points of the reference map: "cell" (bicubic of the cell-averaged velocity) or "psi" (the exactly
 # divergence-free velocity of the stream function of the projected faces, pyRMT.functions.psi_velocity)
 XI_TRANSPORT = os.environ.get("PYRMT_XI_TRANSPORT", "cell")
-
-
-def _nb3(ins):
-    g = ins.copy()
-    for sj in (-1, 0, 1):
-        for si in (-1, 0, 1):
-            g &= np.roll(np.roll(ins, sj, 0), si, 1)
-    return g
-
-
-def _nb5(ins):
-    """cells whose 5-point stencil lies in the solid (as the relaxing branch's extension)"""
-    return ins & np.roll(ins, 1, 0) & np.roll(ins, -1, 0) & np.roll(ins, 1, 1) & np.roll(ins, -1, 1)
-
-
-def _extend(fields, keep, h):
-    pg = np.where(keep, -1.0, 1.0); out = []
-    for k in range(0, len(fields), 2):
-        a = fields[k]; b = fields[k + 1] if k + 1 < len(fields) else np.zeros_like(a)
-        ea, eb = extrapolate_reference_map(a * keep, b * keep, pg, h, h, NL); out += [ea, eb]
-    return out[:len(fields)]
 
 
 def advect_only(u, v, h, dt, nu):
@@ -115,7 +93,7 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0, snap_times=None):
         if MU_S > 0:                                  # equilibrium branch from the reference map
             from pyRMT import refconf as RC
             z = np.zeros((N, N)); f11, f12, f22 = RC.finger(z, z, z, X1, X2, h); trf = 0.5 * (f11 + f22)
-            e1, e2, e3 = _extend([MU_S * (f11 - trf), MU_S * f12, MU_S * (f22 - trf)], _nb5(ins), h)
+            e1, e2, e3 = _extend([MU_S * (f11 - trf), MU_S * f12, MU_S * (f22 - trf)], interior_mask(ins, False), h)
             S1 += np.where(near, e1, 0.0); S2 += np.where(near, e2, 0.0); S3 += np.where(near, e3, 0.0)
         Jm = traction_jumps(phi, S1, S2, S3, RHO * nu)
         fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")

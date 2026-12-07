@@ -31,7 +31,7 @@ from pyRMT.functions import extrapolate_reference_map, advect_reference_map, smo
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps, solid_side_velocity
 from pyRMT import refconf as RC
 import pyRMT.iim as I
-from iim_vortex_disc import _extend, _nb, NL, SCHEME
+from pyRMT.sharp import extend as _extend, interior_mask as _nb, NL, SCHEME
 
 H, XCY, YCY, RCY, UBAR, NU, RHO = 0.41, 0.2, 0.2, 0.05, 1.0, 1e-3, 1.0
 LX, LF, LAM, TR = 1.6, 0.3, 60.0, 2.0          # domain length, fringe length, fringe rate, inflow ramp

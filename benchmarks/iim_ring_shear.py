@@ -25,7 +25,7 @@ import pyRMT.iim as _I
 # within about a cell of it (no normal-velocity unknown in the film), and a sharp pressure jump there is
 # unstable. Within two cells of a y-wall the pressure jump is not imposed sharply (local fallback).
 _I.NEAR_WALL_OFF = {"pj"}; _I.NEAR_WALL_ROWS = 2
-from iim_vortex_disc import _extend, _nb, NL, SCHEME
+from pyRMT.sharp import extend as _extend, interior_mask as _nb, NL, SCHEME
 
 LX, LY, RI, RO, XC, YC = 0.0032, 0.0016, 0.00045, 0.00075, 0.0016, 0.0008
 U, MU, G, RHO = 0.08, 0.012, 20.0, 1.0
