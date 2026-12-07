@@ -54,3 +54,17 @@ def gform_update(p11, p12, p22, X1o, X2o, X1, X2, uc, vc, Xg, Yg, dt, h, phi, ta
     braw = (b11, b12, b22)
     b11, b12, b22 = extend([b11, b12, b22], kp, h)
     return p11, p12, p22, (b11, b12, b22), braw
+
+
+def interface_jumps(phi, S1, S2, S3, mu, h, bulk_mode="face", second=True):
+    """Everything the sharp step needs from the solid stress (S1, S2, S3) = (sxx, sxy, syy), smoothly
+    extended beyond the solid: the traction jumps, the bulk solid force on the faces, and the
+    second-order jumps (None with second=False). Returns (J, (f_u, f_v), J2) for pyRMT.iim.sharp_step_per."""
+    from pyRMT.iim import traction_jumps, bulk_solid_force_per, second_order_jumps
+    J = traction_jumps(phi, S1, S2, S3, mu)
+    fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode=bulk_mode)
+    if not second:
+        return J, fb, None
+    dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
+    dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
+    return J, fb, second_order_jumps(phi, J, dsx, dsy, mu=mu, h=h)

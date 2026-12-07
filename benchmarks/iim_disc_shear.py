@@ -27,7 +27,7 @@ sys.path.insert(0, ROOT); sys.path.insert(0, HERE)
 from pyRMT.functions import extrapolate_reference_map, advect_reference_map, smoothed_heaviside
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps, solid_side_velocity
 from pyRMT import refconf as RC
-from pyRMT.sharp import extend as _extend, interior_mask as _nb, gform_update, NL, SCHEME
+from pyRMT.sharp import interface_jumps, extend as _extend, interior_mask as _nb, gform_update, NL, SCHEME
 
 LX, LY, R, XC, YC = 2.0, 1.0, 0.125, 1.0, 0.5
 U, MU, RHO = 0.5, 0.1, 1.0; GDOT = 2.0 * U / LY
@@ -72,11 +72,7 @@ def run(N, mu_s, G=0.0, tau=np.inf, t_end=6.0, dt_scale=1.0, snap_times=()):
             trb = 0.5 * (braw[0] + braw[2])
             S = [S[0] + G * (braw[0] - trb), S[1] + G * braw[1], S[2] + G * (braw[2] - trb)]
         S1, S2, S3 = (np.where(near, a, 0.0) for a in _extend(S, kp, h))
-        Jm = traction_jumps(phi, S1, S2, S3, MU)
-        fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
-        dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
-        dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
-        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=MU, h=h)
+        Jm, fb, J2 = interface_jumps(phi, S1, S2, S3, MU, h)
         kw = dict(f_u=fb[0], f_v=fb[1], J2=J2, bc="channel", U_lid=U, conserve=False)
         if k == 0:
             for _ in range(3):

@@ -28,7 +28,7 @@ from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, seco
 from pyRMT import refconf as RC
 from pyRMT.viscoelastic import sym_log
 from pyRMT.viscoelastic import sym_exp
-from pyRMT.sharp import interior_mask as _nb, NL, SCHEME
+from pyRMT.sharp import interface_jumps, interior_mask as _nb, NL, SCHEME
 
 A, B, RHO, MU_F, U0, OMEGA, NX = 0.23, 0.77, 1.0, 0.1, 1.0, 2.0 * np.pi, 16
 CASES = dict(elastic=dict(mu_s=0.5, G=0.0, tau=np.inf),                    # neo-Hookean
@@ -140,11 +140,7 @@ def run(N, case="elastic", periods=1.0, dt_power=1, tau=None, probe=0.6):
             S = [S[0] + G * (braw[0] - trb), S[1] + G * braw[1], S[2] + G * (braw[2] - trb)]
         S = extend_fields(S, kp, h)
         S1, S2, S3 = (np.where(near | ins, a, 0.0) for a in S)
-        Jm = traction_jumps(phi, S1, S2, S3, MU_F)
-        fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
-        dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
-        dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
-        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=MU_F, h=h)
+        Jm, fb, J2 = interface_jumps(phi, S1, S2, S3, MU_F, h)
         kw = dict(f_u=fb[0], f_v=fb[1], J2=J2, bc="channel", U_lid=U0 * np.cos(w * t1), conserve=False)
         if k == 0:
             for _ in range(3):

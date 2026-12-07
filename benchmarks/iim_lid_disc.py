@@ -25,7 +25,7 @@ from pyRMT.functions import (extrapolate_reference_map, advect_reference_map, ad
                              smoothed_heaviside)
 from pyRMT.viscoelastic import logconf_local_step_strang, sym_exp
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps
-from pyRMT.sharp import NL, SCHEME, gform_update, extend as _extend, interior_mask
+from pyRMT.sharp import interface_jumps, NL, SCHEME, gform_update, extend as _extend, interior_mask
 
 X0, Y0, R, MU_F, G, U_LID, RHO = 0.6, 0.5, 0.2, 0.01, 0.1, 1.0, 1.0
 OUT = os.path.join(ROOT, "outputs", "iim_lid")
@@ -95,11 +95,7 @@ def run_sharp(N, fac, t_end=24.0, log_every=2.0, snap_times=None):
             z = np.zeros((N, N)); f11, f12, f22 = RC.finger(z, z, z, X1, X2, h); trf = 0.5 * (f11 + f22)
             e1, e2, e3 = _extend([MU_S * (f11 - trf), MU_S * f12, MU_S * (f22 - trf)], interior_mask(ins, False), h)
             S1 += np.where(near, e1, 0.0); S2 += np.where(near, e2, 0.0); S3 += np.where(near, e3, 0.0)
-        Jm = traction_jumps(phi, S1, S2, S3, RHO * nu)
-        fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
-        dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
-        dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
-        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=RHO * nu, h=h)
+        Jm, fb, J2 = interface_jumps(phi, S1, S2, S3, RHO * nu, h)
         fb = (np.where(np.arange(N)[None, :] == 0, 0.0, fb[0]), np.where(np.arange(N)[:, None] == 0, 0.0, fb[1]))
         ua, va = advect_only(u, v, h, dt, nu)
         kw = dict(f_u=fb[0], f_v=fb[1], J2=J2, bc="lid", U_lid=U_LID, conserve=False)

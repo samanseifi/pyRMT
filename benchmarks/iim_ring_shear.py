@@ -25,7 +25,7 @@ import pyRMT.iim as _I
 # within about a cell of it (no normal-velocity unknown in the film), and a sharp pressure jump there is
 # unstable. Within two cells of a y-wall the pressure jump is not imposed sharply (local fallback).
 _I.NEAR_WALL_OFF = {"pj"}; _I.NEAR_WALL_ROWS = 2
-from pyRMT.sharp import extend as _extend, interior_mask as _nb, NL, SCHEME
+from pyRMT.sharp import interface_jumps, extend as _extend, interior_mask as _nb, NL, SCHEME
 
 LX, LY, RI, RO, XC, YC = 0.0032, 0.0016, 0.00045, 0.00075, 0.0016, 0.0008
 U, MU, G, RHO = 0.08, 0.012, 20.0, 1.0
@@ -68,11 +68,7 @@ def run(Ny, t_end=0.3, dt_scale=1.0):
         tr = 0.5 * (b11 + b22)
         S = _extend([G * (b11 - tr), G * b12, G * (b22 - tr)], _nb(ins, False), h)
         S1, S2, S3 = (np.where(near, a, 0.0) for a in S)
-        Jm = traction_jumps(phi, S1, S2, S3, MU)
-        fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
-        dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
-        dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
-        J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=MU, h=h)
+        Jm, fb, J2 = interface_jumps(phi, S1, S2, S3, MU, h)
         kw = dict(f_u=fb[0], f_v=fb[1], J2=J2, bc="channel", U_lid=U, conserve=False)
         if k == 0:
             for _ in range(3):
