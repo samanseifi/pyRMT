@@ -56,7 +56,9 @@ def fig_disc(out):
     (standard linear solid, G = mu_s, two values of Ca_eq), against the steady state in unbounded shear.
     Main data: R = 0.0625 in a 1 x 1 channel (2R/H = 1/8, N = 192, 12 cells across the radius); small grey
     markers: R = 0.125 in a 2 x 1 channel (2R/H = 1/4, N = 96), whose 10-12% offset is the wall
-    confinement. Points appear as their runs finish."""
+    confinement. Filled markers: the two extrapolated to 2R/H -> 0 assuming the cubic wall effect,
+    q_inf = q_{1/8} - (q_{1/4} - q_{1/8}) / 7 -- the quantity the (unbounded) theory predicts.
+    Points appear as their runs finish."""
     import matplotlib.pyplot as plt
     import iim_disc_shear as S
     D = os.path.join(ROOT, "outputs", "iim_shear")
@@ -68,6 +70,11 @@ def fig_disc(out):
             x = float(os.path.basename(f)[len(prefix):-len(suffix)])
             d, _, th, _ = S.steady(np.load(f)); rows.append((x, d, th))
         return np.array(sorted(rows)).reshape(-1, 3)
+
+    def extrap(sm, lg):
+        """cubic-in-R/H extrapolation to 2R/H -> 0 where both confinements exist"""
+        out = [(x, s1 - (l1 - s1) / 7.0, s2 - (l2 - s2) / 7.0) for x, s1, s2 in sm for xl, l1, l2 in lg if abs(x - xl) < 1e-9]
+        return np.array(out).reshape(-1, 3)
     fig, ax = plt.subplots(2, 2, figsize=(10.0, 7.6))
     # (a, b) neo-Hookean disc against Ca
     Cs = np.linspace(0.01, 0.65, 120); TE = np.array([S.theory(c)[:2] for c in Cs])
@@ -76,6 +83,7 @@ def fig_disc(out):
         a.plot(Cs, TE[:, k], "--", color="black", lw=1.4)
         a.plot(lg[:, 0], lg[:, 1 + k], "s", color="0.6", ms=4.5, mfc="none")
         a.plot(sm[:, 0], sm[:, 1 + k], "o", color="blue", ms=7, mfc="none", mew=1.4)
+        ex = extrap(sm, lg); a.plot(ex[:, 0], ex[:, 1 + k], "o", color="blue", ms=3.6)
         a.set_xlabel(r"$\mathrm{Ca}=\mu_f\dot\gamma/\mu_s$"); a.set_ylabel(lab)
     ax[0, 0].set_title("(a) neo-Hookean disc: deformation"); ax[0, 1].set_title("(b) neo-Hookean disc: inclination")
     # (c, d) standard linear solid against Wi, two Ca_eq
@@ -87,17 +95,20 @@ def fig_disc(out):
             a.semilogx(Ws, TV[:, k], "--", color=col, lw=1.4)
             if len(lg): a.semilogx(lg[:, 0], lg[:, 1 + k], "s", color="0.6", ms=4.5, mfc="none")
             if len(sm): a.semilogx(sm[:, 0], sm[:, 1 + k], "o", color=col, ms=7, mfc="none", mew=1.4)
+            ex = extrap(sm, lg)
+            if len(ex): a.semilogx(ex[:, 0], ex[:, 1 + k], "o", color=col, ms=3.6)
     for a, lab in ((ax[1, 0], "Taylor deformation $D$"), (ax[1, 1], r"inclination $\theta$ (deg)")):
         a.set_xlabel(r"$\mathrm{Wi}=\dot\gamma\tau$"); a.set_ylabel(lab)
     ax[1, 0].set_title(r"(c) SLS disc ($G=\mu_s$): deformation"); ax[1, 1].set_title(r"(d) SLS disc ($G=\mu_s$): inclination")
     from matplotlib.lines import Line2D
-    hs = [Line2D([], [], color="k", ls="--", lw=1.4, label="unbounded theory"),
+    hs = [Line2D([], [], color="k", ls="--", lw=1.4, label=r"theory, unbounded ($2R/H\to0$)"),
           Line2D([], [], color="k", marker="o", ls="", mfc="none", ms=7, mew=1.4, label=r"present, $2R/H=1/8$"),
           Line2D([], [], color="0.6", marker="s", ls="", mfc="none", ms=4.5, label=r"present, $2R/H=1/4$"),
+          Line2D([], [], color="k", marker="o", ls="", ms=3.6, label=r"extrapolated to $2R/H\to0$"),
           Line2D([], [], color="blue", lw=3, label=r"$\mathrm{Ca}_{\rm eq}=0.4$"),
           Line2D([], [], color="red", lw=3, label=r"$\mathrm{Ca}_{\rm eq}=0.2$")]
-    fig.legend(handles=hs, loc="lower center", ncol=5, fontsize=LEG - 1, frameon=False)
-    fig.tight_layout(rect=(0, 0.05, 1, 1)); fig.savefig(os.path.join(out, "disc_shear.png"), dpi=200); plt.close(fig)
+    fig.legend(handles=hs, loc="lower center", ncol=3, fontsize=LEG - 1, frameon=False)
+    fig.tight_layout(rect=(0, 0.085, 1, 1)); fig.savefig(os.path.join(out, "disc_shear.png"), dpi=200); plt.close(fig)
 
 
 if __name__ == "__main__":
