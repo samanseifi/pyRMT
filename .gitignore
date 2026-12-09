@@ -58,7 +58,7 @@ paper/*.pdf
 texput.log
 
 # Manuscript sources are kept locally, not in the repository
-paper/
+/paper/
 
 # LaTeX build files of the manuals
 docs/*.aux
