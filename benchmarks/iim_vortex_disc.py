@@ -18,7 +18,9 @@ Sharp-method details:
 Convergence is measured without a reference solution, from differences between N and 2N
 (fields restricted by 2x2 averaging). Runs are cached in outputs/iim_vortex/.
 Usage: python benchmarks/iim_vortex_disc.py [N_max=128] [model=logconf] [dt_power=1] [tau=inf]
-  dt_power 1: dt ~ h (the paper's step); 2: dt ~ h^2 (equal to the default step at N = 32)
+  dt_power 1: dt ~ h (the paper's step); 2: dt ~ h^2 (equal to the default step at N = 32);
+  "eq512" (cached() only): the default step of N = 512 on every grid, so that the temporal error
+  cancels in the successive-grid differences
 """
 import os, sys, io, contextlib
 import numpy as np
@@ -187,7 +189,10 @@ def cached(method, N, t_end=0.6, model="logconf", dt_power=1, tau=np.inf, eta_s=
     fn = os.path.join(OUT, f"{method}_{model}{tg}{xv}_dt{dt_power}_t{t_end:g}_N{N}.npz")
     if os.path.isfile(fn):
         return dict(np.load(fn))
-    sc = 1.0 if dt_power == 1 else 32.0 / N
+    if isinstance(dt_power, str) and dt_power.startswith("eq"):     # "eq512": the default step of N = 512 on every grid
+        sc = N / float(dt_power[2:])
+    else:
+        sc = 1.0 if dt_power == 1 else 32.0 / N
     kw = {} if eta_s is None else dict(eta_s=eta_s)
     r = (run_sharp if method == "sharp" else run_smeared)(N, t_end, model=model, tau=tau, dt_scale=sc, history=True, **kw)
     np.savez(fn, **r); return r

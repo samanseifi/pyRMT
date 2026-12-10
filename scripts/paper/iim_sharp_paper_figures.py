@@ -22,9 +22,12 @@ FIG2, FIG1, LEG = (10.0, 4.2), (5.2, 4.2), 11      # standard sizes of two- and 
 OD = lambda e: " ".join(f"{np.log2(e[i] / e[i + 1]):.2f}" for i in range(len(e) - 1))
 
 
-def vortex():
+def vortex(equal_dt=True):
+    """Successive-grid differences of the disc in the TG vortex. equal_dt: every grid at the default step
+    of N = 512 (scripts/runs/vortex_equal_dt.py), so that the temporal error cancels; else dt ~ h."""
     import iim_vortex_disc as V
-    NS = [32, 64, 128, 256, 512]; F = {N: V.cached("sharp", N, model="gform") for N in NS}
+    NS = [32, 64, 128, 256, 512]
+    F = {N: V.cached("sharp", N, model="gform", dt_power=("eq512" if equal_dt and N < 512 else 1)) for N in NS}
     D = [V.differences(F[a], F[2 * a], a) for a in NS[:-1]]
     d = {q: np.array([x[q] for x in D]) for q in D[0]}
     for q in ("vel_L2", "vel_bulk", "p_off", "p_bulk", "KE", "W", "centroid"):
@@ -47,7 +50,7 @@ def fig_conv(out):
     a.loglog(h, d["vel_bulk"], "o--", color="blue", mfc="none", label="velocity, bulk")
     a.loglog(h, d["p_off"], "s-", color="red", label="pressure, outside cut cells")
     a.loglog(h, d["p_bulk"], "s--", color="red", mfc="none", label="pressure, bulk")
-    a.loglog(h, 0.5 * d["vel_L2"][-1] * (h / h[-1]) ** 2, "k:", lw=1.2, label=r"$O(\Delta x^2)$")
+    a.loglog(h, 0.5 * d["vel_bulk"][-1] * (h / h[-1]) ** 2, "k:", lw=1.2, label=r"$O(\Delta x^2)$")
     a.set_title("(a) velocity and pressure")
     a = ax[1]
     a.loglog(h, E["KE"], "^-", color="green", label="kinetic energy")
