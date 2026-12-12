@@ -38,8 +38,32 @@ def reference():
     return f(ux), f(uy)
 
 
+def reference_far(sigma=0.001):
+    """u, v of the exact solution on the M x M grid, accurate at points farther than 6 sigma from the
+    interface. reference() smooths the kink of the velocity over 1/M, which leaves an error of about
+    4e-5 (M = 2048) at points next to the interface. Away from the interface the velocity is biharmonic
+    (mu lap u = grad p, lap p = 0), so its Gaussian average is u + (sigma^2/2) lap u exactly; the sum
+    with the weights exp(-s)(1 + s), s = sigma^2 k^2/2, therefore returns u itself there and converges
+    exponentially."""
+    k = 2 * np.pi * np.fft.fftfreq(M, 1.0 / M); KX, KY = np.meshgrid(k, k)
+    q = np.sqrt((A * KX) ** 2 + (B * KY) ** 2); q[0, 0] = 1.0
+    chi = 2 * np.pi * A * B * j1(q) / q * np.exp(-1j * (KX * C[0] + KY * C[1])); chi[0, 0] = np.pi * A * B
+    Fx = 1j * KX * S0 * chi; Fy = -1j * KY * S0 * chi
+    k2 = KX ** 2 + KY ** 2; s = 0.5 * sigma ** 2 * k2; w = np.exp(-s) * (1 + s); k2[0, 0] = 1.0
+    kF = (KX * Fx + KY * Fy) / k2
+    ux = (Fx - KX * kF) / (MU * k2); uy = (Fy - KY * kF) / (MU * k2); ux[0, 0] = uy[0, 0] = 0
+    f = lambda a: np.real(np.fft.ifft2(a * w)) * M * M
+    return f(ux), f(uy)
+
+
 def level_set(X, Y):
     return np.hypot((X - C[0]) / STRETCH, (Y - C[1]) * STRETCH) - R      # phi0(xi), xi affine
+
+
+def distance(X, Y):
+    """Distance to the interface, to first order in the distance (phi / |grad phi|)."""
+    x, y = X - C[0], Y - C[1]; r = np.maximum(np.hypot(x / STRETCH, y * STRETCH), 1e-300)
+    return np.abs(r - R) * r / np.maximum(np.hypot(x / STRETCH ** 2, y * STRETCH ** 2), 1e-300)
 
 
 def solve(N, method, second=True, nit=14, dt=1.0):

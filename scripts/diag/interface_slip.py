@@ -6,7 +6,7 @@ import os, sys, warnings; warnings.filterwarnings('ignore')
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, 'benchmarks')); sys.path.insert(0, ROOT)
 import numpy as np, iim_tg_cases as T
-from iim_vortex_disc import _extend, _nb
+from pyRMT.sharp import extend as _extend, interior_mask as _nb
 def slip(uc, vc, phi, h):
     ins = phi <= 0; e1, e2 = _extend([uc, vc], _nb(ins, False), h)
     gy, gx = np.gradient(phi, h); d = phi / (np.hypot(gx, gy) + 1e-12)

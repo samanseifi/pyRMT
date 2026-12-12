@@ -1,0 +1,220 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+
+\definecolor{kw}{rgb}{0.10,0.30,0.65}
+\definecolor{cm}{rgb}{0.30,0.50,0.30}
+\definecolor{st}{rgb}{0.60,0.20,0.20}
+\lstdefinestyle{py}{language=Python,basicstyle=\ttfamily\footnotesize,breaklines=true,
+  frame=single,backgroundcolor=\color{black!4},columns=fullflexible,
+  showstringspaces=false,keywordstyle=\color{kw},commentstyle=\color{cm},
+  stringstyle=\color{st}}
+\lstdefinestyle{sh}{basicstyle=\ttfamily\small,breaklines=true,frame=single,
+  backgroundcolor=\color{black!4},columns=fullflexible}
+\lstset{style=py}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\textbf{pyRMT --- User Manual}\\[2mm]
+\large Installing, running and extending the sharp-interface reference map solver}
+\author{Saman Seifi}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section{Overview}
+pyRMT simulates two-dimensional incompressible flow of a fluid with an embedded soft solid: elastic
+(neo-Hookean), viscoelastic (a standard linear solid), or both. Fluid and solid share one staggered
+grid. The solid is described by a reference map, and its traction is imposed at a sharp interface.
+The method is described in the technical manual (\code{docs/technical\_manual.tex}) and, briefly,
+in \code{docs/method.md}.
+
+The code is a library (\code{pyRMT/}) plus one driver script per validated case
+(\code{benchmarks/}). A case is run by calling its driver; a new case is built from the library, as
+in Section~\ref{sec:custom}.
+
+\section{Installation}
+\begin{lstlisting}[style=sh]
+git clone https://github.com/samanseifi/pyRMT.git
+cd pyRMT
+pip install -e ".[test]"
+\end{lstlisting}
+Python 3.10 or newer is required, with \code{numpy}, \code{scipy}, \code{numba}, \code{matplotlib},
+\code{h5py} and \code{pyamg}. The editable install (\code{-e}) makes \code{import pyRMT} load the
+repository's code. The first run of each case compiles the Numba kernels and caches them, so later
+runs start faster.
+
+\section{Repository layout}
+\begin{center}
+\begin{tabular}{@{}lp{0.68\linewidth}@{}}
+\toprule
+path & contents \\
+\midrule
+\code{pyRMT/} & the library \\
+\code{benchmarks/} & one driver per validation case; index in \code{benchmarks/README.md} \\
+\code{examples/} & a minimal, self-contained simulation (Section~\ref{sec:custom}) \\
+\code{scripts/paper/} & figure and number scripts for the accompanying paper \\
+\code{scripts/runs/} & shell queues for long runs \\
+\code{scripts/diag/} & diagnostics behind specific findings \\
+\code{tests/} & unit and regression tests \\
+\code{data/}, \code{benchmarks/data/} & reference curves digitised from the literature \\
+\code{outputs/} & cached results (created on first run, not tracked) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Quick start}
+Run from the repository root.
+\begin{lstlisting}[style=sh]
+# minimal example: a stretched disc released in a periodic box (about 15 s)
+python examples/released_disc.py 64 0.6
+
+# soft disc in a decaying Taylor-Green vortex (Jain et al. 2019), N = 64 (about 30 s)
+python benchmarks/iim_tg_cases.py jain_rm 64
+
+# exact steady Stokes flow driven by a stressed ellipse, N = 32 to 256
+python benchmarks/iim_eigenstress_pressure.py
+
+# soft disc in a lid-driven cavity (Sugiyama et al. 2011), N = 128, t <= 24 (tens of minutes)
+python benchmarks/iim_lid_disc.py 128 4 sharp 24
+\end{lstlisting}
+The example prints the kinetic energy, the Taylor deformation $D=(a-b)/(a+b)$ of the disc and its
+area as the disc recoils to a circle:
+\begin{lstlisting}[style=sh]
+t = 0.099   kinetic energy 1.343e-04   deformation D 0.1225   area 0.070924
+t = 0.297   kinetic energy 1.953e-04   deformation D 0.0588   area 0.070915
+t = 0.600   kinetic energy 3.710e-05   deformation D 0.0008   area 0.070913
+\end{lstlisting}
+
+\section{The validation cases}
+Each driver documents its setup, parameters and arguments in its docstring; the usage line is
+repeated below.
+\begin{center}
+\small
+\begin{tabular}{@{}lp{0.52\linewidth}@{}}
+\toprule
+command & case \\
+\midrule
+\code{iim\_eigenstress\_pressure.py} & stressed ellipse in steady Stokes flow, exact solution \\
+\code{iim\_nonuniform\_stress.py} & non-uniform isotropic stress, exact solution $\bm u=0$ \\
+\code{iim\_wall\_static.py} & the static tests next to a no-slip wall \\
+\code{iim\_layer\_shear.py conv|sweep} & viscoelastic layer in oscillatory shear, exact solution \\
+\code{iim\_vortex\_disc.py [N\_max] [model] [dt\_power] [tau]} & disc in a single vortex: spatial convergence \\
+\code{iim\_tg\_cases.py <case> <N> [tau] [branch]} & four-cell Taylor--Green vortex; cases \code{jain\_rm}, \code{sls}, \code{neo}, \code{jain\_sls} \\
+\code{iim\_lid\_disc.py <N> <fac> <method> [t\_end]} & lid-driven cavity; \code{fac} multiplies the explicit step, \code{method} is \code{sharp} or \code{blended} \\
+\code{iim\_disc\_shear.py elastic <Ca> [N]} & neo-Hookean disc in plane shear \\
+\code{iim\_disc\_shear.py sls <Ca\_eq> <Wi> [N]} & standard-linear-solid disc in plane shear; \code{--small} halves the radius \\
+\code{iim\_transport\_tests.py <test> N...} & transport alone: \code{zalesak}, \code{vortex2}, \code{vortex8} \\
+\code{iim\_galilean.py [N...]} & Galilean invariance \\
+\bottomrule
+\end{tabular}
+\end{center}
+All drivers are under \code{benchmarks/} and run from the repository root, e.g.\
+\code{python benchmarks/iim\_disc\_shear.py elastic 0.2 96}.
+
+\section{Settings}
+The defaults reproduce the validated results. Optional settings are environment variables, read
+by the drivers that support them:
+\begin{lstlisting}[style=sh]
+PYRMT_SOLID_VISC=0.4 python benchmarks/iim_tg_cases.py jain_rm 64
+\end{lstlisting}
+\begin{center}
+\small
+\begin{tabular}{@{}llp{0.55\linewidth}@{}}
+\toprule
+variable & default & effect \\
+\midrule
+\code{PYRMT\_XI\_VELOCITY} & \code{kink} & transport velocity of the solid fields: \code{kink} (continued from the solid side) or \code{grid} \\
+\code{PYRMT\_XI\_TRANSPORT} & \code{cell} & departure points: \code{cell} or \code{psi} (divergence-free) \\
+\code{PYRMT\_SOLID\_VISC} & \code{0} & artificial solid viscosity $\alpha\rho c_s\Delta x$; $0.4$ stabilises stiff solids at low viscosity \\
+\code{PYRMT\_ELASTIC\_IMP} & \code{0} & semi-implicit elastic increment \\
+\code{PYRMT\_XI\_KEEP} & \code{0} & advected band layers kept (experimental) \\
+\code{PYRMT\_LID\_SLS} & unset & lid-driven case with a standard linear solid, \code{"mu\_s,G,tau"} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Outputs and caches}
+Drivers save their results under \code{outputs/<case>/}, as \code{.npy} or \code{.npz}: time
+histories of energies, centroid, area and Jacobian, plus end fields or snapshots where the case
+needs them. The file name encodes the arguments and the optional settings. A second call with the
+same arguments reads the file instead of running, so delete the file to force a rerun. Figures are
+written by the scripts in \code{scripts/paper/}, which read these caches.
+
+Long runs can be queued with the shell scripts in \code{scripts/runs/}. Each runs one job at a
+time at low priority, which suits a shared machine:
+\begin{lstlisting}[style=sh]
+nohup scripts/runs/runs_shear_small.sh > outputs/runs_shear_small.log 2>&1 &
+\end{lstlisting}
+
+\section{Building your own simulation}
+\label{sec:custom}
+A simulation is a loop of four stages per step. The complete example below, which ships as
+\code{examples/released\_disc.py}, shows each stage once: a disc stretched by 15\% is released in a
+periodic box.
+
+\lstinputlisting{../examples/released_disc.py}
+
+What to change for a new case:
+\begin{itemize}
+\item \textbf{The body.} \code{phi0} is the signed distance to the solid in the reference
+  configuration, and the initial reference map sets the initial deformation. The identity map,
+  \code{X1, X2 = X, Y}, gives an undeformed solid.
+\item \textbf{The material.} \code{mu\_s} sets the neo-Hookean branch. For a relaxing branch, carry
+  $\log\bm{\mathcal G}$ and call \code{pyRMT.sharp.gform\_update} each step, as
+  \code{benchmarks/iim\_lid\_disc.py} does; its \code{b\_e} enters the stress as
+  $G\,\mathrm{dev}\,\bm b_e$.
+\item \textbf{The boundaries.} For walls, use the walled layout of the face arrays and pass
+  \code{bc="freeslip"}, \code{bc="lid"} (with \code{U\_lid}) or \code{bc="channel"} to
+  \code{sharp\_step\_per}, with the matching Poisson eigenvalues and momentum predictor. The
+  drivers \code{iim\_tg\_cases.py} (free slip), \code{iim\_lid\_disc.py} (lid) and
+  \code{iim\_disc\_shear.py} (channel) are templates.
+\item \textbf{The step.} It must satisfy $\Delta t\le0.25\,\Delta x/c_s$ with
+  $c_s=\sqrt{(\mu_s+G)/\rho}$, and the advective limit.
+\end{itemize}
+
+\section{Testing}
+\begin{lstlisting}[style=sh]
+pytest                                   # all tests
+pytest tests/test_sharp_regression.py    # the sharp drivers against recorded results
+\end{lstlisting}
+The regression test reruns eight sharp cases briefly on coarse grids and compares their key numbers
+with values recorded in \code{tests/data/sharp\_regression.json}, to a relative tolerance of
+$10^{-12}$. A change that is meant to alter the results must regenerate them:
+\code{python tests/sharp\_regression\_cases.py --write}.
+
+\section{Troubleshooting}
+\begin{description}
+\item[\code{ModuleNotFoundError: No module named 'pyRMT.mac'}] An older copy of pyRMT installed in
+  site-packages shadows the repository. Reinstall with \code{pip install -e .} from the repository
+  root, or run with \code{PYTHONPATH=.}.
+\item[The run diverges after a short time] Check:
+  \begin{itemize}[nosep]
+  \item the elastic step limit;
+  \item the gap between the interface and any wall, at least two cells;
+  \item the interface curvature, since corners or tips of one or two cells are unstable;
+  \item the grid elastic number $c_s\Delta x/\nu$. Above about ten, refine the grid or set
+    \code{PYRMT\_SOLID\_VISC=0.4}.
+  \end{itemize}
+\item[The solid area drifts] A slow drift that decreases with refinement is expected. A fast one
+  usually means the viscous layer at the interface is under-resolved (low viscosity on a coarse
+  grid), or a very large stretch.
+\item[A driver returns immediately with old results] It found a cached file in \code{outputs/}.
+  Delete the file to rerun.
+\end{description}
+
+\section{Building this documentation}
+\begin{lstlisting}[style=sh]
+cd docs
+latexmk -pdf technical_manual.tex
+latexmk -pdf user_manual.tex
+\end{lstlisting}
+
+\end{document}

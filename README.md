@@ -31,7 +31,10 @@ streamlines of the flow.</em>
 - **Accurate transport.** Cubic semi-Lagrangian transport of ξ, a quadratic least-squares extension of
   ξ beyond the solid, and a transport velocity continued across the interface from the solid side.
 
-[`docs/method.md`](docs/method.md) describes the scheme and its limitations in more detail.
+[`docs/method.md`](docs/method.md) describes the scheme and its limitations in more detail; the
+[technical manual](docs/technical_manual.tex) gives the equations and the discretisation, and the
+[user manual](docs/user_manual.tex) covers running the cases and building new ones from
+[`examples/released_disc.py`](examples/released_disc.py).
 
 ## Install
 
@@ -46,6 +49,9 @@ Python 3.10 or newer; dependencies are `numpy`, `scipy`, `numba`, `matplotlib`, 
 ## Quick start
 
 ```bash
+# minimal example: a stretched disc released in a periodic box, N = 64: about 15 s
+python examples/released_disc.py 64 0.6
+
 # soft disc in a decaying Taylor–Green vortex (Jain et al. 2019), N = 64: about 30 s
 python benchmarks/iim_tg_cases.py jain_rm 64
 

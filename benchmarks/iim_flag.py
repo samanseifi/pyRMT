@@ -31,7 +31,7 @@ from pyRMT.functions import extrapolate_reference_map, advect_reference_map, smo
 from pyRMT.iim import traction_jumps, sharp_step_per, bulk_solid_force_per, second_order_jumps, solid_side_velocity
 from pyRMT import refconf as RC
 import pyRMT.iim as I
-from iim_vortex_disc import _extend, _nb, NL, SCHEME
+from pyRMT.sharp import interface_jumps, extend as _extend, interior_mask as _nb, NL, SCHEME
 
 H, XCY, YCY, RCY, UBAR, NU, RHO = 0.41, 0.2, 0.2, 0.05, 1.0, 1e-3, 1.0
 LX, LF, LAM, TR = 1.6, 0.3, 60.0, 2.0          # domain length, fringe length, fringe rate, inflow ramp
@@ -124,11 +124,7 @@ def run(Ny, mode="flag", G=4.0, t_end=8.0, cfl=0.3, log_every=0.5):
                 eta = SOLID_VISC * RHO * cs * h
                 s1 = s1 + eta * (L11 - L22); s2 = s2 + eta * (L12 + L21); s3 = s3 + eta * (L22 - L11)
             S1, S2, S3 = (np.where(near, a, 0.0) for a in _extend([s1, s2, s3], kp, h))
-            Jm = traction_jumps(phi, S1, S2, S3, RHO * NU)
-            fb = bulk_solid_force_per(phi, S1, S2, S3, h, h, mode="face")
-            dsx = np.gradient(S1, h, axis=1) + np.gradient(S2, h, axis=0)
-            dsy = np.gradient(S2, h, axis=1) + np.gradient(S3, h, axis=0)
-            J2 = second_order_jumps(phi, Jm, dsx, dsy, mu=RHO * NU, h=h)
+            Jm, fb, J2 = interface_jumps(phi, S1, S2, S3, RHO * NU, h)
         else:
             phi = np.ones((Ny, Nx)); Jm = dict(ux=zero, uy=zero, vx=zero, vy=zero, jp=zero); fb = (None, None); J2 = None
         au, av = advect_channel(u, v, h)
