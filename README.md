@@ -1,105 +1,136 @@
 # pyRMT
 
-A research Python code for **2D incompressible fluid–structure interaction** using
-the **Reference Map Technique** (RMT): a fully Eulerian, collocated-grid,
-diffuse-interface method where a neo-Hookean solid and a Newtonian fluid share one
-velocity field and one pressure solve. Based on Jain, Kamrin & Mani (2019).
+[![CI](https://github.com/samanseifi/pyRMT/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/samanseifi/pyRMT/actions/workflows/ci.yml)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
+[![Python 3.10 | 3.11](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
 
-## Method at a glance
+A Python code for two-dimensional incompressible fluid–structure interaction with soft, finite-strain
+and viscoelastic solids, using the reference map technique with a sharp interface.
 
-- **Collocated grid** with Rhie–Chow interpolation (no checkerboard).
-- **Direct Poisson solvers**: DCT for walls (Neumann), FFT for periodic — both
-  O(N log N); AMG fallback for variable density.
-- **Switchable reference-map advection**: semi-Lagrangian RK4 (default), or
-  central2 / WENO5 + SSP-RK3.
-- **Neo-Hookean solid** stress from the reference map; one-fluid blending of solid
-  and fluid stress through a smoothed Heaviside.
-- **Least-squares extrapolation** of the reference map into a narrow band;
-  level set reconstructed from the reference map.
-- Numba-JIT kernels.
+<p align="center">
+<img src="docs/img/lid_snapshots.png" width="860"/><br/>
+<em>A soft disc carried through a lid-driven cavity: the solid, its deformed reference-map grid, and the
+streamlines of the flow.</em>
+</p>
+
+## Method
+
+- **One grid, one velocity, one pressure.** Fluid and solid share a staggered (MAC) grid. The solid is
+  described by a transported reference map ξ(x, t), the position each material point had in the
+  reference configuration; the interface, its normal and curvature, and the solid stress all follow
+  from ξ.
+- **Sharp interface.** The solid traction enters through immersed-interface jump conditions on the
+  pressure, the velocity gradient and their next derivatives, including the bulk divergence of the
+  solid stress. The corrections act on right-hand sides only.
+- **Direct solves.** The pressure projection and the implicit viscous step are fast sine/cosine/Fourier
+  transform solves, for periodic, free-slip and no-slip walls, a moving lid, or a channel between
+  moving walls.
+- **Viscoelastic solids.** A standard linear solid: neo-Hookean equilibrium branch plus a relaxing
+  branch written in the reference configuration, so it needs no velocity gradient, with an exact,
+  positivity-preserving relaxation step.
+- **Accurate transport.** Cubic semi-Lagrangian transport of ξ, a quadratic least-squares extension of
+  ξ beyond the solid, and a transport velocity continued across the interface from the solid side.
+
+[`docs/method.md`](docs/method.md) describes the scheme and its limitations in more detail.
 
 ## Install
 
 ```bash
 git clone https://github.com/samanseifi/pyRMT.git
 cd pyRMT
-pip install -e ".[test]"     # omit [test] if you don't need pytest
+pip install -e ".[test]"
 ```
-Requires Python 3.10+ (`numpy`, `scipy`, `matplotlib`, `h5py`, `pyamg`, `numba`).
+
+Python 3.10 or newer; dependencies are `numpy`, `scipy`, `numba`, `matplotlib`, `h5py` and `pyamg`.
 
 ## Quick start
 
 ```bash
-# Fluid solver vs Ghia (1982)
-python benchmarks/lid_driven_cavity.py 1000          # Re=1000, N=129
+# soft disc in a decaying Taylor–Green vortex (Jain et al. 2019), N = 64: about 30 s
+python benchmarks/iim_tg_cases.py jain_rm 64
 
-# Primary FSI case vs Sugiyama (2011)
-python benchmarks/soft_disc_in_lid_driven.py 128 semilagrangian 8.0
+# exact steady Stokes flow driven by a stressed elliptical inclusion, N = 32 to 256
+python benchmarks/iim_eigenstress_pressure.py
 
-# Soft disc in a Taylor–Green vortex (energy)
-python benchmarks/disc_in_taylor_green.py 128
-
-# Spatial convergence study
-python benchmarks/convergence_taylor_green.py
+# soft disc in a lid-driven cavity (Sugiyama et al. 2011), N = 128, to t = 24: tens of minutes
+python benchmarks/iim_lid_disc.py 128 4 sharp 24
 ```
-Outputs (CSV + figures) land under `outputs/`. See [`benchmarks/README.md`](benchmarks/README.md)
-for BC/pressure pairings, the `stress_band` accuracy/order tradeoff, and the
-convergence findings.
+
+Results are cached under `outputs/`; a second call with the same arguments reads the cache.
+
+## Validation cases
+
+| Case | Compared with | Driver |
+|---|---|---|
+| Stressed inclusion in steady Stokes flow, also next to a wall | exact solution | `iim_eigenstress_pressure.py`, `iim_nonuniform_stress.py`, `iim_wall_static.py` |
+| Viscoelastic layer in oscillatory shear | exact solution | `iim_layer_shear.py` |
+| Constitutive update of the relaxing branch | upper-convected Maxwell solutions | `scripts/diag/gform_constitutive.py` |
+| Spatial convergence: disc in a Taylor–Green vortex | successive grids | `iim_vortex_disc.py` |
+| Transport of the reference map (rotation, single vortex) | exact shapes | `iim_transport_tests.py` |
+| Galilean invariance | frame at rest | `iim_galilean.py` |
+| Soft disc in a four-cell Taylor–Green vortex | Jain et al. (2019), Zhao et al. (2008) | `iim_tg_cases.py` |
+| Soft disc in a lid-driven cavity | Sugiyama et al. (2011), Casquero et al. (2018) | `iim_lid_disc.py` |
+| Elastic and viscoelastic disc in plane shear | steady-state theory | `iim_disc_shear.py` |
+
+All drivers are in [`benchmarks/`](benchmarks/README.md).
 
 ## Results
 
-**Lid-driven cavity (pure fluid) vs Ghia et al. (1982)** — RMS error in `u(y)` at
-x=0.5: **1.7×10⁻³** (Re=100), **2.8×10⁻²** (Re=1000), N=129.
-
-<p align="center">
-<img src="docs/img/ghia_re100.png" width="300"/> <img src="docs/img/ghia_re1000.png" width="300"/>
-</p>
-
-**Soft disc in lid-driven cavity** — neo-Hookean disc carried by the cavity flow,
-at the Jain (2019) Fig. 16 time instances; centroid matches Sugiyama (2011), and
-the deformed interface is grid-converged (N=64 ≈ N=128).
-
-<p align="center">
-<img src="docs/img/disc_panels.png" width="620"/>
-</p>
-<p align="center">
-<img src="docs/img/disc_centroid.png" width="300"/> <img src="docs/img/disc_interface_N64_vs_N128.png" width="360"/>
-</p>
-
-**Soft disc in a Taylor–Green vortex** — kinetic ↔ strain energy exchange
-(oscillation); total energy conserved.
-
-<p align="center">
-<img src="docs/img/tg_energy.png" width="520"/>
-</p>
-
-**Spatial convergence (disc in TG)** — energies ~2nd order; velocity/pressure
-~1st order, limited by the diffuse interface (not advection). Details in
-[`benchmarks/README.md`](benchmarks/README.md).
-
-<p align="center">
-<img src="docs/img/convergence.png" width="420"/>
-</p>
+<table>
+<tr>
+<td width="50%"><img src="docs/img/lid_trajectory.png"/><br/><b>Lid-driven cavity.</b> Centroid path of the
+soft disc against Sugiyama et al. (2011) and the converged curve of Casquero et al. (2018).</td>
+<td width="50%"><img src="docs/img/tg_disc_energy.png"/><br/><b>Disc in a Taylor–Green vortex.</b> Kinetic and
+strain energy against Jain et al. (2019), Zhao et al. (2008) and Robinson-Mosher et al. (2011).</td>
+</tr>
+<tr>
+<td><img src="docs/img/static_exact.png"/><br/><b>Exact Stokes solution.</b> A stressed ellipse: velocity and pressure
+errors fall at second order, and the pressure jump is sharp.</td>
+<td><img src="docs/img/convergence.png"/><br/><b>Spatial convergence.</b> Velocity, pressure and energies of a disc
+in a vortex, from successive grids.</td>
+</tr>
+<tr>
+<td><img src="docs/img/layer_shear.png"/><br/><b>Viscoelastic layer in oscillatory shear.</b> Against the exact
+solution, over Deborah numbers from 0.1 to 30.</td>
+<td><img src="docs/img/disc_shear.png"/><br/><b>Disc in plane shear.</b> Deformation and inclination of an elastic
+and a viscoelastic disc against the steady-state theory.</td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img src="docs/img/sls_disc_snapshots.png" width="70%"/><br/><b>Elastic and
+viscoelastic discs in a vortex.</b> A shorter relaxation time damps the rebound and slows the shape recovery.</td>
+</tr>
+</table>
 
 ## Tests
 
 ```bash
-pytest            # 19 unit tests (operators, Poisson, projection, stress, energy)
+pytest
 ```
-CI runs the suite on Python 3.10/3.11 via GitHub Actions.
+
+The suite covers the operators, the solvers, the stress, the transport and the viscoelastic update.
+GitHub Actions runs it on Python 3.10 and 3.11 for every push and pull request; the badge at the top
+shows the status of `main`.
+
+## Limitations
+
+Two-dimensional, one body, and the same density and viscosity in solid and fluid. The time integration
+is first order. The elastic force is explicit: the step is limited by the elastic wave speed, and the
+coupling needs some viscous damping at the grid scale. The grid has to resolve the interface, its
+curvature, and the viscous layer at it. See [`docs/method.md`](docs/method.md#limitations).
+
+## Citation
+
+```bibtex
+@software{pyrmt,
+  author = {Seifi, Saman},
+  title  = {pyRMT: a sharp-interface reference map technique for fluid--structure interaction},
+  year   = {2026},
+  url    = {https://github.com/samanseifi/pyRMT}
+}
+```
+
+The reference-map papers the code builds on are listed in [`refs/README.md`](refs/README.md).
 
 ## License
 
-MIT.
-
-## References
-
-1. S. S. Jain, K. Kamrin, A. Mani, *A conservative and non-dissipative Eulerian
-   formulation for the simulation of soft solids in fluids*, J. Comput. Phys. **399**,
-   108922 (2019). [doi:10.1016/j.jcp.2019.108922](https://doi.org/10.1016/j.jcp.2019.108922)
-2. K. Kamrin, C. H. Rycroft, J.-C. Nave, *Reference map technique for finite-strain
-   elasticity and fluid–solid interaction*, JMPS **60**, 1952–1969 (2012).
-   [doi:10.1016/j.jmps.2012.06.003](https://doi.org/10.1016/j.jmps.2012.06.003)
-3. B. Valkov, C. H. Rycroft, K. Kamrin, *Eulerian method for multiphase interactions
-   of soft solid bodies in fluids*, J. Appl. Mech. **82**, 041011 (2015).
-   [doi:10.1115/1.4029765](https://doi.org/10.1115/1.4029765)
+BSD 3-Clause; see [`LICENSE`](LICENSE).
