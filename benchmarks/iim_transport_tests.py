@@ -14,7 +14,7 @@ quadratic least-squares fit (NL = 5 layers); the interface is the zero level of 
             returns to its initial shape at t = T. T = 2 (largest stretch 4.9) converges at second
             order; T = 8 (stretch 20) fails: past a stretch of ~5 at N = 64 (6.7 at N = 128) the
             extension errors, magnified by the stretch, put solid values of xi in fluid cells and
-            the solid spreads (benchmarks/diag/vortex_breakdown.py, vortex_xi_error.py,
+            the solid spreads (scripts/diag/vortex_breakdown.py, vortex_xi_error.py,
             vortex_stretch.py; a guard that admits new solid cells only next to the old ones,
             vortex_guard.py, does not help).
 Shape error after the cycle: E = int |chi - chi_exact| dA divided by the exact perimeter, chi from
@@ -86,7 +86,8 @@ def perimeter(case):
     return 2 * np.pi * R
 
 
-def run(case, N, T):
+def run(case, N, T, snap=None):
+    """snap: a time at which xi is also returned (X1s, X2s), for figures; does not change the run."""
     h = 1.0 / N; xc = (np.arange(N) + 0.5) * h; X, Y = np.meshgrid(xc, xc)
     Xg, Yg = np.meshgrid(np.arange(N) * h, np.arange(N) * h)
     phi0 = phi_zalesak if case == "zalesak" else phi_disc
@@ -96,7 +97,7 @@ def run(case, N, T):
     umax = 2 * np.pi * 0.5 if case == "zalesak" else 1.0
     nstep = int(np.ceil(T / (0.25 * h / umax))); dt = T / nstep
     p, _, da = chi_sub(X1, X2, phi0, N); A0 = area(p, da)
-    amax = 0.0
+    amax = 0.0; ks = None if snap is None else int(round(snap / dt)) - 1; S = {}
     for n in range(nstep):
         uc, vc = velocity(case, X, Y, (n + 0.5) * dt, T)              # frozen at the mid-step
         phi = phi0(X1, X2); m = (phi <= 0).astype(float)
@@ -105,12 +106,13 @@ def run(case, N, T):
         X1, X2 = extrapolate_reference_map(X1, X2, phi0(X1, X2), h, h, NL)
         if n % max(1, nstep // 40) == 0 or n == nstep - 1:
             p, _, _ = chi_sub(X1, X2, phi0, N); amax = max(amax, abs(area(p, da) / A0 - 1))
+        if n == ks: S = dict(X1s=X1.copy(), X2s=X2.copy())
     p, pe, da = chi_sub(X1, X2, phi0, N)
     E = np.abs((p <= 0).astype(float) - (pe <= 0)).sum() * da * da / perimeter(case)
     dA = area(p, da) / A0 - 1
     ins = ins0 & (phi0(X1, X2) <= 0)
     Exi = (np.sqrt(np.sum((X1 - X10)[ins] ** 2)), np.sqrt(np.sum((X2 - X20)[ins] ** 2)))
-    return dict(E=E, dA=dA, amax=amax, Exi=Exi, nstep=nstep, X1=X1, X2=X2)
+    return dict(E=E, dA=dA, amax=amax, Exi=Exi, nstep=nstep, X1=X1, X2=X2, **S)
 
 
 def cached(case, N):
