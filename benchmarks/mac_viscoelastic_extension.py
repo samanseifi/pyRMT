@@ -26,12 +26,21 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pyRMT.mac import (mac_grid, momentum_predictor_periodic,
                        momentum_predictor_periodic_imex,
                        momentum_predictor_periodic_imex_elastic, lap_eigs_periodic,
-                       project_per, poisson_eigs_periodic, divergence_per,
+                       project_per, poisson_eigs_periodic, divergence_per, cell_velocity_gradient,
+                       solid_force_faces,
                        resolve_integrator)
 from pyRMT.functions import (extrapolate_reference_map, advect_reference_map,
     rebuild_phi_from_reference_map, smoothed_heaviside, grad_central_x_2nd, grad_central_y_2nd)
 from pyRMT.viscoelastic import logconf_local_step, logconf_local_step_strang, sym_exp
 
+
+
+# Bug 1 fix: build the strain-update velocity gradient so that tr(L) is the MAC divergence.
+TRACE_FREE_L = True
+
+# Bug fix 3 (see tests/test_solid_force.py). Bugs 2 and 4 do not occur here: no reference-map
+# stress, and psi is cut and extrapolated with the same level set.
+COMPACT_FORCE = True      # compact face divergence of the stress (bug 3)
 
 def _lam_max(b11, b12, b22):
     tr = 0.5 * (b11 + b22)
@@ -107,27 +116,33 @@ def run(N=128, t_end=12.0, tau=0.5, eps_rate=0.5, G=0.3, mu_f=0.05, rho=1.0,
         phi = rebuild_phi_from_reference_map(X1, X2, pin); m = (phi <= 0).astype(float)
 
         # geometry
-        X1 = advect_reference_map(X1, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian', 0.0) * m
-        X2 = advect_reference_map(X2, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian', 0.0) * m
+        X1 = advect_reference_map(X1, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian_cubic', 0.0) * m
+        X2 = advect_reference_map(X2, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian_cubic', 0.0) * m
         X1, X2 = extrapolate_reference_map(X1, X2, phi, dx, dy, 3)
         # stress: advect psi=log(b_e), log-conformation stretch + relaxation
-        p11 = advect_reference_map(p11, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian', 0.0) * m
-        p12 = advect_reference_map(p12, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian', 0.0) * m
-        p22 = advect_reference_map(p22, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian', 0.0) * m
+        p11 = advect_reference_map(p11, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian_cubic', 0.0) * m
+        p12 = advect_reference_map(p12, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian_cubic', 0.0) * m
+        p22 = advect_reference_map(p22, u_c, v_c, Xg, Yg, dt, dx, dy, phi, 'semilagrangian_cubic', 0.0) * m
         p11, p12 = extrapolate_reference_map(p11, p12, phi, dx, dy, 3)
         p22, _ = extrapolate_reference_map(p22, np.zeros((N, N)), phi, dx, dy, 3)
-        L11 = grad_central_x_2nd(u_c, dx); L12 = grad_central_y_2nd(u_c, dy)
-        L21 = grad_central_x_2nd(v_c, dx); L22 = grad_central_y_2nd(v_c, dy)
+        if TRACE_FREE_L:     # tr(L) = MAC divergence = 0 (bug 1 fix)
+            L11, L12, L21, L22 = cell_velocity_gradient(u, v, dx, dy, periodic=True)
+        else:                # former construction: trace not zero, det(b_e) drifts
+            L11 = grad_central_x_2nd(u_c, dx); L12 = grad_central_y_2nd(u_c, dy)
+            L21 = grad_central_x_2nd(v_c, dx); L22 = grad_central_y_2nd(v_c, dy)
         local_step = logconf_local_step_strang if imex else logconf_local_step
         p11, p12, p22 = local_step(p11, p12, p22, L11, L12, L21, L22, tau, dt)
         be11, be12, be22 = sym_exp(p11, p12, p22)
 
         H = smoothed_heaviside(phi, w_t)
         Sxx = (1 - H) * G * be11; Sxy = (1 - H) * G * be12; Syy = (1 - H) * G * be22
-        divx = grad_central_x_2nd(Sxx, dx) + grad_central_y_2nd(Sxy, dy)
-        divy = grad_central_x_2nd(Sxy, dx) + grad_central_y_2nd(Syy, dy)
-        f_su = 0.5 * (divx + np.roll(divx, 1, 1))        # solid force -> x-faces
-        f_sv = 0.5 * (divy + np.roll(divy, 1, 0))        # solid force -> y-faces
+        if COMPACT_FORCE:
+            f_su, f_sv = solid_force_faces(Sxx, Sxy, Syy, dx, dy, periodic=True)
+        else:
+            divx = grad_central_x_2nd(Sxx, dx) + grad_central_y_2nd(Sxy, dy)
+            divy = grad_central_x_2nd(Sxy, dx) + grad_central_y_2nd(Syy, dy)
+            f_su = 0.5 * (divx + np.roll(divx, 1, 1))        # solid force -> x-faces
+            f_sv = 0.5 * (divy + np.roll(divy, 1, 0))        # solid force -> y-faces
         Hu = 0.5 * (H + np.roll(H, 1, 1)); Hv = 0.5 * (H + np.roll(H, 1, 0))
 
         if elastic_imex:
